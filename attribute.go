@@ -123,9 +123,14 @@ type BootstrapMethods struct {
 
 // ModuleInfo stores module metadata.
 type ModuleInfo struct {
-	NameIndex uint16
-	Flags     uint16
-	Requires  []ModuleRequire
+	NameIndex    uint16
+	Flags        uint16
+	VersionIndex uint16
+	Requires     []ModuleRequire
+	Exports      []ModuleExport
+	Opens        []ModuleOpen
+	Uses         []uint16
+	Provides     []ModuleProvide
 }
 
 // ModulePackages stores the packages declared in a module.
@@ -279,6 +284,29 @@ type ModuleRequire struct {
 	VersionIndex uint16
 }
 
+// ModuleExport describes an exports entry of a ModuleInfo. ToIndex is empty
+// for an unqualified export.
+type ModuleExport struct {
+	PackageIndex uint16
+	Flags        uint16
+	ToIndex      []uint16
+}
+
+// ModuleOpen describes an opens entry of a ModuleInfo. ToIndex is empty for
+// an unqualified opening.
+type ModuleOpen struct {
+	PackageIndex uint16
+	Flags        uint16
+	ToIndex      []uint16
+}
+
+// ModuleProvide describes a provides entry of a ModuleInfo: the service
+// interface and its implementations.
+type ModuleProvide struct {
+	ClassIndex uint16
+	WithIndex  []uint16
+}
+
 type attributeDecoder func(reader *binaryReader, cp ConstantPool) Attribute
 
 var attributeDecoders map[Utf8]attributeDecoder
@@ -309,7 +337,7 @@ func init() {
 		"Synthetic":           empty(Synthetic{}),
 		"EnclosingMethod":     fixed[EnclosingMethod],
 		"BootstrapMethods":    parseBootstrapMethods,
-		"Module":              empty(ModuleInfo{}), // TODO
+		"Module":              parseModule,
 		"ModulePackages":      parseModulePackages,
 		"NestHost":            fixed[NestHost],
 		"NestMembers":         parseNestMembers,
@@ -604,6 +632,46 @@ func readBootstrapMethod(reader *binaryReader) BootstrapMethod {
 	method.ArgumentsCount = uint16(len(method.Arguments))
 
 	return method
+}
+
+func parseModule(reader *binaryReader, _ ConstantPool) Attribute {
+	var module ModuleInfo
+	reader.read(&module.NameIndex)
+	reader.read(&module.Flags)
+	reader.read(&module.VersionIndex)
+	module.Requires = readTable(reader, readEntry[ModuleRequire])
+	module.Exports = readTable(reader, readModuleExport)
+	module.Opens = readTable(reader, readModuleOpen)
+	module.Uses = readIndexes(reader)
+	module.Provides = readTable(reader, readModuleProvide)
+
+	return module
+}
+
+func readModuleExport(reader *binaryReader) ModuleExport {
+	var export ModuleExport
+	reader.read(&export.PackageIndex)
+	reader.read(&export.Flags)
+	export.ToIndex = readIndexes(reader)
+
+	return export
+}
+
+func readModuleOpen(reader *binaryReader) ModuleOpen {
+	var open ModuleOpen
+	reader.read(&open.PackageIndex)
+	reader.read(&open.Flags)
+	open.ToIndex = readIndexes(reader)
+
+	return open
+}
+
+func readModuleProvide(reader *binaryReader) ModuleProvide {
+	var provide ModuleProvide
+	reader.read(&provide.ClassIndex)
+	provide.WithIndex = readIndexes(reader)
+
+	return provide
 }
 
 func parseModulePackages(reader *binaryReader, _ ConstantPool) Attribute {

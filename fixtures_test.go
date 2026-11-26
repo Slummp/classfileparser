@@ -145,8 +145,8 @@ func TestFixturesParse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to walk %s – compile the fixtures with testdata/java/build.sh: %v", fixturesRoot, err)
 	}
-	if count < 28 {
-		t.Fatalf("found %d compiled fixtures, want at least 28", count)
+	if count < 29 {
+		t.Fatalf("found %d compiled fixtures, want at least 29", count)
 	}
 }
 
@@ -779,12 +779,49 @@ func TestFixtureDeprecated(t *testing.T) {
 }
 
 func TestFixtureModule(t *testing.T) {
-	cs := fixture(t, "module-info")
+	cf, cs := openFixture(t, "module-info")
+	cp := constantPoolOf(t, cf)
 
 	if !reflect.DeepEqual(cs.Access, []string{"ACC_MODULE"}) || cs.ThisClass != "module-info" || cs.SuperClass != "" {
 		t.Fatalf("got %v %s extends %q", cs.Access, cs.ThisClass, cs.SuperClass)
 	}
-	if !hasAttribute[ModuleInfo](cs.Attributes) {
-		t.Errorf("missing Module attribute")
+
+	module := attributeOf[ModuleInfo](t, cs.Attributes)
+	if cp[module.NameIndex] != Module("testcases.module") {
+		t.Errorf("got module name %#v", cp[module.NameIndex])
+	}
+
+	var requires []interface{}
+	for _, require := range module.Requires {
+		requires = append(requires, cp[require.NameIndex])
+	}
+	wantRequires := []interface{}{Module("java.base"), Module("java.logging")}
+	if !reflect.DeepEqual(requires, wantRequires) {
+		t.Errorf("got requires %v, want %v", requires, wantRequires)
+	}
+
+	export := module.Exports[0]
+	open := module.Opens[0]
+	provide := module.Provides[0]
+	got := []interface{}{
+		cp[export.PackageIndex],
+		len(export.ToIndex),
+		cp[open.PackageIndex],
+		constants(cp, open.ToIndex),
+		constants(cp, module.Uses),
+		cp[provide.ClassIndex],
+		constants(cp, provide.WithIndex),
+	}
+	want := []interface{}{
+		Package("testcases"),
+		0,
+		Package("testcases"),
+		[]interface{}{Module("java.base")},
+		[]interface{}{Class("java/lang/Runnable")},
+		Class("java/lang/Runnable"),
+		[]interface{}{Class("testcases/Service")},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got module directives %v, want %v", got, want)
 	}
 }

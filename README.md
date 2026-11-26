@@ -106,8 +106,8 @@ This snapshot is perfect for rendering class summaries, generating documentation
 
 | Status | Attributes |
 |---|---|
-| Fully decoded | `Code` (instructions, exception table, nested attributes), `Signature`, `Deprecated`, `Synthetic`, `ConstantValue`, `Exceptions`, `InnerClasses`, `EnclosingMethod`, `LineNumberTable`, `LocalVariableTable`, `LocalVariableTypeTable`, `MethodParameters`, `SourceFile`, `SourceDebugExtension`, `BootstrapMethods`, `ModulePackages`, `NestHost`, `NestMembers`, `PermittedSubclasses`, `RuntimeVisibleAnnotations`, `RuntimeInvisibleAnnotations`, `RuntimeVisibleParameterAnnotations`, `RuntimeInvisibleParameterAnnotations`, `StackMapTable` |
-| Recognized, content not decoded yet | `Module`, `Record` |
+| Fully decoded | `Code` (instructions, exception table, nested attributes), `Signature`, `Deprecated`, `Synthetic`, `ConstantValue`, `Exceptions`, `InnerClasses`, `EnclosingMethod`, `LineNumberTable`, `LocalVariableTable`, `LocalVariableTypeTable`, `MethodParameters`, `SourceFile`, `SourceDebugExtension`, `BootstrapMethods`, `ModulePackages`, `NestHost`, `NestMembers`, `PermittedSubclasses`, `RuntimeVisibleAnnotations`, `RuntimeInvisibleAnnotations`, `RuntimeVisibleParameterAnnotations`, `RuntimeInvisibleParameterAnnotations`, `StackMapTable`, `Module` |
+| Recognized, content not decoded yet | `Record` |
 
 Decoded attributes keep the constant pool indexes of the class file, as defined by the JVM specification: look them up in the map returned by `GetConstantPool`. Recognized attributes are returned as empty structs for now. Unknown attributes are ignored.
 

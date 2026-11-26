@@ -44,7 +44,6 @@ func TestParseAttributesRecognized(t *testing.T) {
 		"Deprecated": Deprecated{},
 		"Signature":  Signature("TT;"),
 		"Synthetic":  Synthetic{},
-		"Module":     ModuleInfo{},
 		"Record":     Record{},
 	}
 
@@ -289,6 +288,35 @@ func TestParseAttributesDecoded(t *testing.T) {
 				},
 			},
 		},
+		"Module": {
+			cat(
+				u2(2), u2(0x0020), u2(3),
+				u2(1), u2(4), u2(0x8000), u2(0),
+				u2(2), u2(5), u2(0), u2(0), u2(6), u2(0x1000), u2(1), u2(7),
+				u2(1), u2(5), u2(0), u2(2), u2(7), u2(8),
+				u2(1), u2(9),
+				u2(1), u2(9), u2(2), u2(10), u2(11),
+			),
+			ModuleInfo{
+				NameIndex:    2,
+				Flags:        0x0020,
+				VersionIndex: 3,
+				Requires: []ModuleRequire{
+					{NameIndex: 4, Flags: 0x8000},
+				},
+				Exports: []ModuleExport{
+					{PackageIndex: 5},
+					{PackageIndex: 6, Flags: 0x1000, ToIndex: []uint16{7}},
+				},
+				Opens: []ModuleOpen{
+					{PackageIndex: 5, ToIndex: []uint16{7, 8}},
+				},
+				Uses: []uint16{9},
+				Provides: []ModuleProvide{
+					{ClassIndex: 9, WithIndex: []uint16{10, 11}},
+				},
+			},
+		},
 		"ModulePackages": {
 			cat(u2(1), u2(6)),
 			ModulePackages{NumberOfPackages: 1, PackageIndex: []uint16{6}},
@@ -349,7 +377,10 @@ func TestParseAttributesTruncated(t *testing.T) {
 		"StackMapTable": cat(
 			u2(1), u1(255), u2(0), u2(1), u1(7),
 		),
-		"EnclosingMethod":     u2(4),
+		"EnclosingMethod": u2(4),
+		"Module": cat(
+			u2(2), u2(0), u2(0), u2(0), u2(0), u2(0), u2(0), u2(1), u2(9),
+		),
 		"BootstrapMethods":    cat(u2(1), u2(7), u2(1)),
 		"ModulePackages":      u2(1),
 		"NestHost":            nil,
