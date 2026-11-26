@@ -83,6 +83,7 @@ func main() {
 `(*ClassFile).GetConstantPool()` converts raw pool entries into idiomatic Go types for easier use. Some highlights:
 
 - `Utf8` and primitive literals resolve to `string`, `int32`, `int64`, `float32`, or `float64`
+- Strings are decoded from the modified UTF-8 of the class file (null character, surrogate pairs); an unpaired surrogate, legal in Java but not in UTF-8, keeps its 3-byte encoding
 - `Class`, `Module`, and `Package` resolve to their internal names as `string`
 - Member references (`Fieldref`, `Methodref`, `InterfaceMethodref`) expand into structs with `Class`, `Name`, and `Type`
 - `MethodHandle` entries are fully resolved (kind, target member and whether it is an interface method)

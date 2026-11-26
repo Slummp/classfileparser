@@ -23,6 +23,14 @@ public class Constants {
         return "constant";
     }
 
+    static String unicodeConstant() {
+        return "\u00e9\u0000\u20ac\ud83d\ude00";
+    }
+
+    static String unpairedSurrogate() {
+        return "\ud800";
+    }
+
     static Class<?> classConstant() {
         return String.class;
     }

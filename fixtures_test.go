@@ -269,10 +269,15 @@ func TestFixtureConstants(t *testing.T) {
 		"longConstant":   {Ldc2W{Value: int64(1234567890123)}, Lreturn{}},
 		"doubleConstant": {Ldc2W{Value: float64(2.5)}, Dreturn{}},
 		"stringConstant": {Ldc{Value: "constant"}, Areturn{}},
-		"classConstant":  {Ldc{Value: Class("java/lang/String")}, Areturn{}},
-		"byteConstant":   {Bipush{Byte: -100}, Ireturn{}},
-		"shortConstant":  {Sipush{Short: 1000}, Ireturn{}},
-		"smallLong":      {Lconst1{}, Lreturn{}},
+		"unicodeConstant": {
+			Ldc{Value: "é\x00€😀"},
+			Areturn{},
+		},
+		"unpairedSurrogate": {Ldc{Value: "\xED\xA0\x80"}, Areturn{}},
+		"classConstant":     {Ldc{Value: Class("java/lang/String")}, Areturn{}},
+		"byteConstant":      {Bipush{Byte: -100}, Ireturn{}},
+		"shortConstant":     {Sipush{Short: 1000}, Ireturn{}},
+		"smallLong":         {Lconst1{}, Lreturn{}},
 	})
 }
 

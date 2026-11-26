@@ -193,6 +193,16 @@ func TestGetConstantPoolMalformed(t *testing.T) {
 			"failed to read constant pool entry 1: " +
 				"malformed class file: invalid constant pool index: 9",
 		},
+		"invalid Utf8": {
+			[][]byte{{1, 0x00, 0x01, 0x80}},
+			"failed to read constant pool entry 1: " +
+				"malformed class file: invalid modified UTF-8 at byte 0",
+		},
+		"Class to invalid Utf8": {
+			[][]byte{cpClass(2), {1, 0x00, 0x01, 0xC3}},
+			"failed to read constant pool entry 1: " +
+				"malformed class file: invalid modified UTF-8 at byte 0",
+		},
 		"Module to invalid index": {
 			[][]byte{cpModule(9)},
 			"failed to read constant pool entry 1: malformed class file: invalid constant pool index: 9",

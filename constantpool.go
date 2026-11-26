@@ -110,7 +110,9 @@ var methodHandleKinds = map[byte]string{
 
 var constantResolvers = map[uint8]constantResolver{
 	1: func(info []byte, _ []CpInfo) (interface{}, error) {
-		return Utf8(info), nil
+		value, err := decodeModifiedUtf8(info)
+
+		return Utf8(value), err
 	},
 	3: func(info []byte, _ []CpInfo) (interface{}, error) {
 		return int32(binary.BigEndian.Uint32(info)), nil
@@ -218,7 +220,11 @@ func getEntry(i []byte, cp []CpInfo, tags ...uint8) (CpInfo, error) {
 
 func getString(i []byte, cp []CpInfo) (string, error) {
 	entry, err := getEntry(i, cp, 1)
-	return string(entry.Info), err
+	if err != nil {
+		return "", err
+	}
+
+	return decodeModifiedUtf8(entry.Info)
 }
 
 func getNameType(i []byte, cp []CpInfo) (NameAndType, error) {
