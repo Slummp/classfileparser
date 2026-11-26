@@ -13,6 +13,7 @@ func attributeConstantPool() ConstantPool {
 		3: Utf8("TT;"),
 		4: Class("Foo"),
 		5: Utf8("Unknown"),
+		6: Utf8("RuntimeVisibleAnnotations"),
 	}
 }
 
@@ -39,16 +40,12 @@ func TestParseAttributesCode(t *testing.T) {
 
 func TestParseAttributesRecognized(t *testing.T) {
 	cases := map[string]Attribute{
-		"Deprecated":                           Deprecated{},
-		"RuntimeVisibleAnnotations":            RuntimeVisibleAnnotations{},
-		"RuntimeInvisibleAnnotations":          RuntimeInvisibleAnnotations{},
-		"RuntimeVisibleParameterAnnotations":   RuntimeVisibleParameterAnnotations{},
-		"RuntimeInvisibleParameterAnnotations": RuntimeInvisibleParameterAnnotations{},
-		"Signature":                            Signature("TT;"),
-		"StackMapTable":                        StackMapTable{},
-		"Synthetic":                            Synthetic{},
-		"Module":                               ModuleInfo{},
-		"Record":                               Record{},
+		"Deprecated":    Deprecated{},
+		"Signature":     Signature("TT;"),
+		"StackMapTable": StackMapTable{},
+		"Synthetic":     Synthetic{},
+		"Module":        ModuleInfo{},
+		"Record":        Record{},
 	}
 
 	for name, want := range cases {
@@ -63,6 +60,52 @@ func TestParseAttributesRecognized(t *testing.T) {
 				t.Fatalf("got %#v, want %#v", attrs, want)
 			}
 		})
+	}
+}
+
+func annotationInfo() []byte {
+	return cat(
+		u2(3), u2(6),
+		u2(2), u1('I'), u2(7),
+		u2(2), u1('c'), u2(3),
+		u2(2), u1('e'), u2(3), u2(2),
+		u2(2), u1('@'), u2(3), u2(0),
+		u2(2), u1('['), u2(2), u1('s'), u2(2), u1('Z'), u2(7),
+		u2(2), u1('['), u2(0),
+	)
+}
+
+func decodedAnnotation() Annotation {
+	pair := func(value ElementValue) ElementValuePair {
+		return ElementValuePair{ElementNameIndex: 2, Value: value}
+	}
+
+	return Annotation{
+		TypeIndex:            3,
+		NumElementValuePairs: 6,
+		ElementValuePairs: []ElementValuePair{
+			pair(ElementValue{Tag: 'I', Value: 7}),
+			pair(ElementValue{Tag: 'c', Value: 3}),
+			pair(ElementValue{
+				Tag:       'e',
+				EnumValue: EnumConstValue{TypeNameIndex: 3, ConstNameIndex: 2},
+			}),
+			pair(ElementValue{
+				Tag:             '@',
+				AnnotationValue: &Annotation{TypeIndex: 3},
+			}),
+			pair(ElementValue{
+				Tag: '[',
+				ArrayValue: ArrayValue{
+					NumValues: 2,
+					Values: []ElementValue{
+						{Tag: 's', Value: 2},
+						{Tag: 'Z', Value: 7},
+					},
+				},
+			}),
+			pair(ElementValue{Tag: '['}),
+		},
 	}
 }
 
@@ -140,6 +183,43 @@ func TestParseAttributesDecoded(t *testing.T) {
 				},
 			},
 		},
+		"RuntimeVisibleAnnotations": {
+			cat(u2(1), annotationInfo()),
+			RuntimeVisibleAnnotations{
+				NumAnnotations: 1,
+				Annotations:    []Annotation{decodedAnnotation()},
+			},
+		},
+		"RuntimeInvisibleAnnotations": {
+			cat(u2(1), annotationInfo()),
+			RuntimeInvisibleAnnotations{
+				NumAnnotations: 1,
+				Annotations:    []Annotation{decodedAnnotation()},
+			},
+		},
+		"RuntimeVisibleParameterAnnotations": {
+			cat(u1(2), u2(1), annotationInfo(), u2(0)),
+			RuntimeVisibleParameterAnnotations{
+				NumParameters: 2,
+				ParameterAnnotations: []ParameterAnnotation{
+					{
+						NumAnnotations: 1,
+						Annotations:    []Annotation{decodedAnnotation()},
+					},
+					{},
+				},
+			},
+		},
+		"RuntimeInvisibleParameterAnnotations": {
+			cat(u1(1), u2(1), annotationInfo()),
+			RuntimeInvisibleParameterAnnotations{
+				NumParameters: 1,
+				ParameterAnnotations: []ParameterAnnotation{{
+					NumAnnotations: 1,
+					Annotations:    []Annotation{decodedAnnotation()},
+				}},
+			},
+		},
 		"SourceFile": {
 			u2(3),
 			SourceFile{SourcefileIndex: 3},
@@ -214,13 +294,21 @@ func TestParseAttributesTruncated(t *testing.T) {
 		"LocalVariableTable":     cat(u2(1), u2(0), u2(5)),
 		"LocalVariableTypeTable": cat(u2(1), u2(0), u2(5)),
 		"MethodParameters":       cat(u1(2), u2(2), u2(0)),
-		"SourceFile":             nil,
-		"EnclosingMethod":        u2(4),
-		"BootstrapMethods":       cat(u2(1), u2(7), u2(1)),
-		"ModulePackages":         u2(1),
-		"NestHost":               nil,
-		"NestMembers":            cat(u2(2), u2(4)),
-		"PermittedSubclasses":    u2(1),
+		"RuntimeVisibleAnnotations": cat(
+			u2(1), u2(3), u2(1), u2(2), u1('['), u2(2), u1('I'),
+		),
+		"RuntimeInvisibleAnnotations": cat(u2(1), u2(3), u2(1), u2(2)),
+		"RuntimeVisibleParameterAnnotations": cat(
+			u1(2), u2(1), u2(3), u2(1), u2(2), u1('@'), u2(3),
+		),
+		"RuntimeInvisibleParameterAnnotations": cat(u1(2), u2(0)),
+		"SourceFile":                           nil,
+		"EnclosingMethod":                      u2(4),
+		"BootstrapMethods":                     cat(u2(1), u2(7), u2(1)),
+		"ModulePackages":                       u2(1),
+		"NestHost":                             nil,
+		"NestMembers":                          cat(u2(2), u2(4)),
+		"PermittedSubclasses":                  u2(1),
 	}
 
 	for name, info := range cases {
@@ -281,6 +369,14 @@ func TestParseAttributesMalformed(t *testing.T) {
 		"empty Signature": {
 			AttributeInfo{AttributeNameIndex: 2},
 			"failed to read attribute Signature: malformed class file: exceeds attribute length: 0",
+		},
+		"unknown element value tag": {
+			AttributeInfo{
+				AttributeNameIndex: 6,
+				Info:               cat(u2(1), u2(3), u2(1), u2(2), u1('X')),
+			},
+			"failed to read attribute RuntimeVisibleAnnotations: " +
+				"malformed class file: unknown element value tag: 'X'",
 		},
 		"Signature of wrong type": {
 			AttributeInfo{AttributeNameIndex: 2, Info: u2(4)},

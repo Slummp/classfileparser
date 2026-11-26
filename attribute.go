@@ -219,10 +219,31 @@ type ElementValuePair struct {
 	Value            ElementValue
 }
 
-// ElementValue holds an annotation value.
+// ElementValue holds an annotation value. Tag tells which field is set:
+//   - B, C, D, F, I, J, S, Z and s: Value, the constant pool index of the
+//     constant;
+//   - c: Value, the constant pool index of the class descriptor;
+//   - e: EnumValue;
+//   - @: AnnotationValue;
+//   - [: ArrayValue.
 type ElementValue struct {
-	Tag   uint8
-	Value uint16
+	Tag             uint8
+	Value           uint16
+	EnumValue       EnumConstValue
+	AnnotationValue *Annotation
+	ArrayValue      ArrayValue
+}
+
+// EnumConstValue references an enum constant used as an annotation value.
+type EnumConstValue struct {
+	TypeNameIndex  uint16
+	ConstNameIndex uint16
+}
+
+// ArrayValue holds the values of an array used as an annotation value.
+type ArrayValue struct {
+	NumValues uint16
+	Values    []ElementValue
 }
 
 // StackMapFrame describes a frame of the StackMapTable.
@@ -269,10 +290,10 @@ func init() {
 		"LocalVariableTable":                   parseLocalVariableTable,
 		"LocalVariableTypeTable":               parseLocalVariableTypeTable,
 		"MethodParameters":                     parseMethodParameters,
-		"RuntimeVisibleAnnotations":            empty(RuntimeVisibleAnnotations{}),            // TODO
-		"RuntimeInvisibleAnnotations":          empty(RuntimeInvisibleAnnotations{}),          // TODO
-		"RuntimeVisibleParameterAnnotations":   empty(RuntimeVisibleParameterAnnotations{}),   // TODO
-		"RuntimeInvisibleParameterAnnotations": empty(RuntimeInvisibleParameterAnnotations{}), // TODO
+		"RuntimeVisibleAnnotations":            parseVisibleAnnotations,
+		"RuntimeInvisibleAnnotations":          parseInvisibleAnnotations,
+		"RuntimeVisibleParameterAnnotations":   parseVisibleParamAnnotations,
+		"RuntimeInvisibleParameterAnnotations": parseInvisibleParamAnnotations,
 		"SourceFile":                           fixed[SourceFile],
 		"SourceDebugExtension":                 parseSourceDebugExtension,
 		"Signature": func(reader *binaryReader, cp ConstantPool) Attribute {
@@ -386,10 +407,111 @@ func parseMethodParameters(reader *binaryReader, _ ConstantPool) Attribute {
 	}
 }
 
-func parseSourceDebugExtension(
+func parseVisibleAnnotations(reader *binaryReader, _ ConstantPool) Attribute {
+	annotations := readTable(reader, readAnnotation)
+
+	return RuntimeVisibleAnnotations{
+		NumAnnotations: uint16(len(annotations)),
+		Annotations:    annotations,
+	}
+}
+
+func parseInvisibleAnnotations(reader *binaryReader, _ ConstantPool) Attribute {
+	annotations := readTable(reader, readAnnotation)
+
+	return RuntimeInvisibleAnnotations{
+		NumAnnotations: uint16(len(annotations)),
+		Annotations:    annotations,
+	}
+}
+
+func parseVisibleParamAnnotations(
 	reader *binaryReader,
 	_ ConstantPool,
 ) Attribute {
+	parameters := readParameterAnnotations(reader)
+
+	return RuntimeVisibleParameterAnnotations{
+		NumParameters:        uint16(len(parameters)),
+		ParameterAnnotations: parameters,
+	}
+}
+
+func parseInvisibleParamAnnotations(
+	reader *binaryReader,
+	_ ConstantPool,
+) Attribute {
+	parameters := readParameterAnnotations(reader)
+
+	return RuntimeInvisibleParameterAnnotations{
+		NumParameters:        uint16(len(parameters)),
+		ParameterAnnotations: parameters,
+	}
+}
+
+func readParameterAnnotations(reader *binaryReader) []ParameterAnnotation {
+	var count uint8
+	reader.read(&count)
+
+	var parameters []ParameterAnnotation
+	for i := 0; i < int(count) && reader.err == nil; i++ {
+		annotations := readTable(reader, readAnnotation)
+		parameters = append(parameters, ParameterAnnotation{
+			NumAnnotations: uint16(len(annotations)),
+			Annotations:    annotations,
+		})
+	}
+
+	return parameters
+}
+
+func readAnnotation(reader *binaryReader) Annotation {
+	var annotation Annotation
+	reader.read(&annotation.TypeIndex)
+	annotation.ElementValuePairs = readTable(reader, readElementValuePair)
+	annotation.NumElementValuePairs = uint16(len(annotation.ElementValuePairs))
+
+	return annotation
+}
+
+func readElementValuePair(reader *binaryReader) ElementValuePair {
+	var pair ElementValuePair
+	reader.read(&pair.ElementNameIndex)
+	pair.Value = readElementValue(reader)
+
+	return pair
+}
+
+func readElementValue(reader *binaryReader) ElementValue {
+	var value ElementValue
+	reader.read(&value.Tag)
+
+	switch value.Tag {
+	case 'B', 'C', 'D', 'F', 'I', 'J', 'S', 'Z', 's', 'c':
+		reader.read(&value.Value)
+	case 'e':
+		reader.read(&value.EnumValue)
+	case '@':
+		annotation := readAnnotation(reader)
+		value.AnnotationValue = &annotation
+	case '[':
+		values := readTable(reader, readElementValue)
+		value.ArrayValue = ArrayValue{
+			NumValues: uint16(len(values)),
+			Values:    values,
+		}
+	default:
+		reader.fail(fmt.Errorf(
+			"%w: unknown element value tag: %q",
+			ErrMalformed,
+			value.Tag,
+		))
+	}
+
+	return value
+}
+
+func parseSourceDebugExtension(reader *binaryReader, _ ConstantPool) Attribute {
 	extension := SourceDebugExtension{
 		DebugExtension: make([]byte, reader.Len()),
 	}

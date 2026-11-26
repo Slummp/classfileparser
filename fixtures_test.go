@@ -145,8 +145,8 @@ func TestFixturesParse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to walk %s – compile the fixtures with testdata/java/build.sh: %v", fixturesRoot, err)
 	}
-	if count < 27 {
-		t.Fatalf("found %d compiled fixtures, want at least 27", count)
+	if count < 28 {
+		t.Fatalf("found %d compiled fixtures, want at least 28", count)
 	}
 }
 
@@ -540,6 +540,57 @@ func TestFixtureAnnotations(t *testing.T) {
 	attrs := targets["method"]
 	if !hasAttribute[RuntimeVisibleParameterAnnotations](attrs) || !hasAttribute[RuntimeInvisibleParameterAnnotations](attrs) {
 		t.Errorf("method: missing visible or invisible parameter annotations")
+	}
+}
+
+func TestFixtureAnnotationValues(t *testing.T) {
+	cf, cs := openFixture(t, "testcases/Annotations")
+	cp := constantPoolOf(t, cf)
+
+	attrs := findMethod(t, cs, "values").Attributes
+	annotation := attributeOf[RuntimeVisibleAnnotations](t, attrs).Annotations[0]
+	if cp[annotation.TypeIndex] != Utf8("Ltestcases/Values;") {
+		t.Fatalf("got annotation type %#v", cp[annotation.TypeIndex])
+	}
+
+	got := map[interface{}]interface{}{}
+	for _, pair := range annotation.ElementValuePairs {
+		got[cp[pair.ElementNameIndex]] = resolveElementValue(cp, pair.Value)
+	}
+	want := map[interface{}]interface{}{
+		Utf8("number"): int32(7),
+		Utf8("text"):   Utf8("seven"),
+		Utf8("policy"): []interface{}{
+			Utf8("Ljava/lang/annotation/RetentionPolicy;"),
+			Utf8("SOURCE"),
+		},
+		Utf8("type"):   Utf8("Ljava/lang/String;"),
+		Utf8("nested"): Utf8("Ltestcases/Visible;"),
+		Utf8("array"):  []interface{}{int64(1), int64(2)},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got annotation values %v, want %v", got, want)
+	}
+}
+
+func resolveElementValue(cp ConstantPool, value ElementValue) interface{} {
+	switch value.Tag {
+	case 'e':
+		return []interface{}{
+			cp[value.EnumValue.TypeNameIndex],
+			cp[value.EnumValue.ConstNameIndex],
+		}
+	case '@':
+		return cp[value.AnnotationValue.TypeIndex]
+	case '[':
+		var values []interface{}
+		for _, v := range value.ArrayValue.Values {
+			values = append(values, resolveElementValue(cp, v))
+		}
+
+		return values
+	default:
+		return cp[value.Value]
 	}
 }
 
