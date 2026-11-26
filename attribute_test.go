@@ -14,6 +14,7 @@ func attributeConstantPool() ConstantPool {
 		4: Class("Foo"),
 		5: Utf8("Unknown"),
 		6: Utf8("RuntimeVisibleAnnotations"),
+		7: Utf8("StackMapTable"),
 	}
 }
 
@@ -40,12 +41,11 @@ func TestParseAttributesCode(t *testing.T) {
 
 func TestParseAttributesRecognized(t *testing.T) {
 	cases := map[string]Attribute{
-		"Deprecated":    Deprecated{},
-		"Signature":     Signature("TT;"),
-		"StackMapTable": StackMapTable{},
-		"Synthetic":     Synthetic{},
-		"Module":        ModuleInfo{},
-		"Record":        Record{},
+		"Deprecated": Deprecated{},
+		"Signature":  Signature("TT;"),
+		"Synthetic":  Synthetic{},
+		"Module":     ModuleInfo{},
+		"Record":     Record{},
 	}
 
 	for name, want := range cases {
@@ -228,6 +228,49 @@ func TestParseAttributesDecoded(t *testing.T) {
 			[]byte("SMAP"),
 			SourceDebugExtension{DebugExtension: []byte("SMAP")},
 		},
+		"StackMapTable": {
+			cat(
+				u2(8),
+				u1(3),
+				u1(64+5), u1(7), u2(4),
+				u1(247), u2(300), u1(8), u2(12),
+				u1(249), u2(2),
+				u1(251), u2(400),
+				u1(253), u2(1), u1(1), u1(4),
+				u1(255), u2(9), u2(2), u1(0), u1(6), u2(1), u1(5),
+				u1(255), u2(0), u2(0), u2(0),
+			),
+			StackMapTable{
+				NumberOfEntries: 8,
+				Entries: []StackMapFrame{
+					{FrameType: 3, OffsetDelta: 3},
+					{
+						FrameType:   69,
+						OffsetDelta: 5,
+						StackItems:  []StackItem{{Tag: 7, Value: 4}},
+					},
+					{
+						FrameType:   247,
+						OffsetDelta: 300,
+						StackItems:  []StackItem{{Tag: 8, Value: 12}},
+					},
+					{FrameType: 249, OffsetDelta: 2},
+					{FrameType: 251, OffsetDelta: 400},
+					{
+						FrameType:   253,
+						OffsetDelta: 1,
+						Locals:      []StackItem{{Tag: 1}, {Tag: 4}},
+					},
+					{
+						FrameType:   255,
+						OffsetDelta: 9,
+						Locals:      []StackItem{{Tag: 0}, {Tag: 6}},
+						StackItems:  []StackItem{{Tag: 5}},
+					},
+					{FrameType: 255},
+				},
+			},
+		},
 		"EnclosingMethod": {
 			cat(u2(4), u2(0)),
 			EnclosingMethod{ClassIndex: 4},
@@ -303,12 +346,15 @@ func TestParseAttributesTruncated(t *testing.T) {
 		),
 		"RuntimeInvisibleParameterAnnotations": cat(u1(2), u2(0)),
 		"SourceFile":                           nil,
-		"EnclosingMethod":                      u2(4),
-		"BootstrapMethods":                     cat(u2(1), u2(7), u2(1)),
-		"ModulePackages":                       u2(1),
-		"NestHost":                             nil,
-		"NestMembers":                          cat(u2(2), u2(4)),
-		"PermittedSubclasses":                  u2(1),
+		"StackMapTable": cat(
+			u2(1), u1(255), u2(0), u2(1), u1(7),
+		),
+		"EnclosingMethod":     u2(4),
+		"BootstrapMethods":    cat(u2(1), u2(7), u2(1)),
+		"ModulePackages":      u2(1),
+		"NestHost":            nil,
+		"NestMembers":         cat(u2(2), u2(4)),
+		"PermittedSubclasses": u2(1),
 	}
 
 	for name, info := range cases {
@@ -377,6 +423,16 @@ func TestParseAttributesMalformed(t *testing.T) {
 			},
 			"failed to read attribute RuntimeVisibleAnnotations: " +
 				"malformed class file: unknown element value tag: 'X'",
+		},
+		"reserved stack map frame type": {
+			AttributeInfo{AttributeNameIndex: 7, Info: cat(u2(1), u1(128))},
+			"failed to read attribute StackMapTable: " +
+				"malformed class file: reserved stack map frame type: 128",
+		},
+		"unknown verification type tag": {
+			AttributeInfo{AttributeNameIndex: 7, Info: cat(u2(1), u1(64), u1(9))},
+			"failed to read attribute StackMapTable: " +
+				"malformed class file: unknown verification type tag: 9",
 		},
 		"Signature of wrong type": {
 			AttributeInfo{AttributeNameIndex: 2, Info: u2(4)},

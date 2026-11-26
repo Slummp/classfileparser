@@ -504,6 +504,19 @@ func TestFixtureExceptions(t *testing.T) {
 		t.Errorf("got thrown exceptions %v, want %v", got, wantThrown)
 	}
 
+	frames := attributeOf[StackMapTable](
+		t,
+		codeOf(t, findMethod(t, cs, "catches")).Attributes,
+	).Entries
+	if len(frames) != 2 ||
+		frames[0].FrameType != 74 || frames[0].OffsetDelta != 10 ||
+		cp[frames[0].StackItems[0].Value] !=
+			Class("java/lang/NumberFormatException") ||
+		frames[1].FrameType != 71 || frames[1].OffsetDelta != 7 ||
+		cp[frames[1].StackItems[0].Value] != Class("java/lang/Throwable") {
+		t.Errorf("got stack map frames %+v", frames)
+	}
+
 	table := codeOf(t, findMethod(t, cs, "catches")).ExceptionTable
 	if len(table) != 4 {
 		t.Fatalf("got %d exception table entries, want 4: %+v", len(table), table)

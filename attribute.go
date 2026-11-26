@@ -246,14 +246,20 @@ type ArrayValue struct {
 	Values    []ElementValue
 }
 
-// StackMapFrame describes a frame of the StackMapTable.
+// StackMapFrame describes a frame of the StackMapTable. OffsetDelta is set
+// for every frame type, including the ones where the JVM specification derives
+// it from FrameType. Locals holds the locals added by an append frame or all
+// the locals of a full frame; a chop frame removes 251 - FrameType locals.
 type StackMapFrame struct {
 	FrameType   uint8
 	OffsetDelta uint16
+	Locals      []StackItem
 	StackItems  []StackItem
 }
 
-// StackItem represents a stack element inside the StackMapTable.
+// StackItem represents a verification type inside the StackMapTable. Value is
+// the constant pool index of the class for an Object item (tag 7), or the
+// offset of the new instruction for an Uninitialized item (tag 8).
 type StackItem struct {
 	Tag   uint8
 	Value uint16
@@ -299,7 +305,7 @@ func init() {
 		"Signature": func(reader *binaryReader, cp ConstantPool) Attribute {
 			return Signature(readConstant[Utf8](reader, cp))
 		},
-		"StackMapTable":       empty(StackMapTable{}), // TODO
+		"StackMapTable":       parseStackMapTable,
 		"Synthetic":           empty(Synthetic{}),
 		"EnclosingMethod":     fixed[EnclosingMethod],
 		"BootstrapMethods":    parseBootstrapMethods,
@@ -518,6 +524,68 @@ func parseSourceDebugExtension(reader *binaryReader, _ ConstantPool) Attribute {
 	reader.read(extension.DebugExtension)
 
 	return extension
+}
+
+func parseStackMapTable(reader *binaryReader, _ ConstantPool) Attribute {
+	frames := readTable(reader, readStackMapFrame)
+
+	return StackMapTable{
+		NumberOfEntries: uint16(len(frames)),
+		Entries:         frames,
+	}
+}
+
+func readStackMapFrame(reader *binaryReader) StackMapFrame {
+	var frame StackMapFrame
+	reader.read(&frame.FrameType)
+
+	switch {
+	case frame.FrameType < 64:
+		frame.OffsetDelta = uint16(frame.FrameType)
+	case frame.FrameType < 128:
+		frame.OffsetDelta = uint16(frame.FrameType - 64)
+		frame.StackItems = []StackItem{readStackItem(reader)}
+	case frame.FrameType < 247:
+		reader.fail(fmt.Errorf(
+			"%w: reserved stack map frame type: %d",
+			ErrMalformed,
+			frame.FrameType,
+		))
+	case frame.FrameType == 247:
+		reader.read(&frame.OffsetDelta)
+		frame.StackItems = []StackItem{readStackItem(reader)}
+	case frame.FrameType < 252:
+		reader.read(&frame.OffsetDelta)
+	case frame.FrameType < 255:
+		reader.read(&frame.OffsetDelta)
+		for i := 251; i < int(frame.FrameType); i++ {
+			frame.Locals = append(frame.Locals, readStackItem(reader))
+		}
+	default:
+		reader.read(&frame.OffsetDelta)
+		frame.Locals = readTable(reader, readStackItem)
+		frame.StackItems = readTable(reader, readStackItem)
+	}
+
+	return frame
+}
+
+func readStackItem(reader *binaryReader) StackItem {
+	var item StackItem
+	reader.read(&item.Tag)
+
+	switch {
+	case item.Tag == 7 || item.Tag == 8:
+		reader.read(&item.Value)
+	case item.Tag > 8:
+		reader.fail(fmt.Errorf(
+			"%w: unknown verification type tag: %d",
+			ErrMalformed,
+			item.Tag,
+		))
+	}
+
+	return item
 }
 
 func parseBootstrapMethods(reader *binaryReader, _ ConstantPool) Attribute {
