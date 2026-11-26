@@ -37,32 +37,17 @@ func TestParseAttributesCode(t *testing.T) {
 	}
 }
 
-func TestParseAttributesNames(t *testing.T) {
+func TestParseAttributesRecognized(t *testing.T) {
 	cases := map[string]Attribute{
-		"ConstantValue":                        ConstantValue{},
 		"Deprecated":                           Deprecated{},
-		"Exceptions":                           Exceptions{},
-		"InnerClasses":                         InnerClasses{},
-		"LineNumberTable":                      LineNumberTable{},
-		"LocalVariableTable":                   LocalVariableTable{},
-		"LocalVariableTypeTable":               LocalVariableTypeTable{},
-		"MethodParameters":                     MethodParameters{},
 		"RuntimeVisibleAnnotations":            RuntimeVisibleAnnotations{},
 		"RuntimeInvisibleAnnotations":          RuntimeInvisibleAnnotations{},
 		"RuntimeVisibleParameterAnnotations":   RuntimeVisibleParameterAnnotations{},
 		"RuntimeInvisibleParameterAnnotations": RuntimeInvisibleParameterAnnotations{},
-		"SourceFile":                           SourceFile{},
-		"SourceDebugExtension":                 SourceDebugExtension{},
 		"Signature":                            Signature("TT;"),
 		"StackMapTable":                        StackMapTable{},
 		"Synthetic":                            Synthetic{},
-		"EnclosingMethod":                      EnclosingMethod{},
-		"BootstrapMethods":                     BootstrapMethods{},
 		"Module":                               ModuleInfo{},
-		"ModulePackages":                       ModulePackages{},
-		"NestHost":                             NestHost{},
-		"NestMembers":                          NestMembers{},
-		"PermittedSubclasses":                  PermittedSubclasses{},
 		"Record":                               Record{},
 	}
 
@@ -76,6 +61,178 @@ func TestParseAttributesNames(t *testing.T) {
 			}
 			if !reflect.DeepEqual(attrs, []Attribute{want}) {
 				t.Fatalf("got %#v, want %#v", attrs, want)
+			}
+		})
+	}
+}
+
+func TestParseAttributesDecoded(t *testing.T) {
+	cases := map[string]struct {
+		info []byte
+		want Attribute
+	}{
+		"ConstantValue": {
+			u2(7),
+			ConstantValue{ConstantValueIndex: 7},
+		},
+		"Exceptions": {
+			cat(u2(2), u2(4), u2(9)),
+			Exceptions{
+				NumberOfExceptions:  2,
+				ExceptionIndexTable: []uint16{4, 9},
+			},
+		},
+		"InnerClasses": {
+			cat(u2(1), u2(4), u2(6), u2(5), u2(0x0009)),
+			InnerClasses{
+				NumberOfClasses: 1,
+				InnerClassInfo: []InnerClassInfo{{
+					InnerClassIndex:       4,
+					OuterClassIndex:       6,
+					InnerNameIndex:        5,
+					InnerClassAccessFlags: 0x0009,
+				}},
+			},
+		},
+		"LineNumberTable": {
+			cat(u2(2), u2(0), u2(10), u2(4), u2(11)),
+			LineNumberTable{
+				LineNumberTableLength: 2,
+				LineNumberTable: []LineNumberTableEntry{
+					{StartPc: 0, LineNumber: 10},
+					{StartPc: 4, LineNumber: 11},
+				},
+			},
+		},
+		"LocalVariableTable": {
+			cat(u2(1), u2(0), u2(5), u2(2), u2(3), u2(1)),
+			LocalVariableTable{
+				LocalVariableTableLength: 1,
+				LocalVariableTable: []LocalVariableEntry{{
+					StartPc:        0,
+					Length:         5,
+					NameIndex:      2,
+					SignatureIndex: 3,
+					Index:          1,
+				}},
+			},
+		},
+		"LocalVariableTypeTable": {
+			cat(u2(1), u2(1), u2(4), u2(2), u2(3), u2(0)),
+			LocalVariableTypeTable{
+				LocalVariableTypeTableLength: 1,
+				LocalVariableTypeTable: []LocalVariableTypeEntry{{
+					StartPc:        1,
+					Length:         4,
+					NameIndex:      2,
+					SignatureIndex: 3,
+					Index:          0,
+				}},
+			},
+		},
+		"MethodParameters": {
+			cat(u1(2), u2(2), u2(0), u2(0), u2(0x1000)),
+			MethodParameters{
+				MethodParametersCount: 2,
+				MethodParameters: []MethodParameter{
+					{NameIndex: 2},
+					{AccessFlags: 0x1000},
+				},
+			},
+		},
+		"SourceFile": {
+			u2(3),
+			SourceFile{SourcefileIndex: 3},
+		},
+		"SourceDebugExtension": {
+			[]byte("SMAP"),
+			SourceDebugExtension{DebugExtension: []byte("SMAP")},
+		},
+		"EnclosingMethod": {
+			cat(u2(4), u2(0)),
+			EnclosingMethod{ClassIndex: 4},
+		},
+		"BootstrapMethods": {
+			cat(u2(2), u2(7), u2(2), u2(8), u2(9), u2(10), u2(0)),
+			BootstrapMethods{
+				NumBootstrapMethods: 2,
+				BootstrapMethods: []BootstrapMethod{
+					{
+						MethodRefIndex: 7,
+						ArgumentsCount: 2,
+						Arguments:      []uint16{8, 9},
+					},
+					{MethodRefIndex: 10},
+				},
+			},
+		},
+		"ModulePackages": {
+			cat(u2(1), u2(6)),
+			ModulePackages{NumberOfPackages: 1, PackageIndex: []uint16{6}},
+		},
+		"NestHost": {
+			u2(4),
+			NestHost{HostClassIndex: 4},
+		},
+		"NestMembers": {
+			cat(u2(2), u2(4), u2(6)),
+			NestMembers{NumberOfMembers: 2, ClassIndex: []uint16{4, 6}},
+		},
+		"PermittedSubclasses": {
+			cat(u2(1), u2(4)),
+			PermittedSubclasses{
+				NumberOfSubclasses: 1,
+				SubclassIndex:      []uint16{4},
+			},
+		},
+	}
+
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			cp := attributeConstantPool()
+			cp[10] = Utf8(name)
+			info := []AttributeInfo{{AttributeNameIndex: 10, Info: c.info}}
+
+			attrs, err := parseAttributes(info, cp)
+
+			if err != nil {
+				t.Fatalf("parseAttributes failed: %v", err)
+			}
+			if !reflect.DeepEqual(attrs, []Attribute{c.want}) {
+				t.Fatalf("got %#v, want %#v", attrs, c.want)
+			}
+		})
+	}
+}
+
+func TestParseAttributesTruncated(t *testing.T) {
+	cases := map[string][]byte{
+		"ConstantValue":          u1(0),
+		"Exceptions":             cat(u2(2), u2(4)),
+		"InnerClasses":           cat(u2(1), u2(4), u2(6)),
+		"LineNumberTable":        cat(u2(1), u2(0)),
+		"LocalVariableTable":     cat(u2(1), u2(0), u2(5)),
+		"LocalVariableTypeTable": cat(u2(1), u2(0), u2(5)),
+		"MethodParameters":       cat(u1(2), u2(2), u2(0)),
+		"SourceFile":             nil,
+		"EnclosingMethod":        u2(4),
+		"BootstrapMethods":       cat(u2(1), u2(7), u2(1)),
+		"ModulePackages":         u2(1),
+		"NestHost":               nil,
+		"NestMembers":            cat(u2(2), u2(4)),
+		"PermittedSubclasses":    u2(1),
+	}
+
+	for name, info := range cases {
+		t.Run(name, func(t *testing.T) {
+			cp := attributeConstantPool()
+			cp[10] = Utf8(name)
+			attr := AttributeInfo{AttributeNameIndex: 10, Info: info}
+
+			_, err := parseAttributes([]AttributeInfo{attr}, cp)
+
+			if !errors.Is(err, ErrMalformed) || isTruncation(err) {
+				t.Fatalf("got %v, want a malformed class file error", err)
 			}
 		})
 	}

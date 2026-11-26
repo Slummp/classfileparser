@@ -261,33 +261,33 @@ func init() {
 		"Code": func(reader *binaryReader, cp ConstantPool) Attribute {
 			return parseCode(reader, cp)
 		},
-		"ConstantValue":                        empty(ConstantValue{}), // TODO
+		"ConstantValue":                        fixed[ConstantValue],
 		"Deprecated":                           empty(Deprecated{}),
-		"Exceptions":                           empty(Exceptions{}),                           // TODO
-		"InnerClasses":                         empty(InnerClasses{}),                         // TODO
-		"LineNumberTable":                      empty(LineNumberTable{}),                      // TODO
-		"LocalVariableTable":                   empty(LocalVariableTable{}),                   // TODO
-		"LocalVariableTypeTable":               empty(LocalVariableTypeTable{}),               // TODO
-		"MethodParameters":                     empty(MethodParameters{}),                     // TODO
+		"Exceptions":                           parseExceptions,
+		"InnerClasses":                         parseInnerClasses,
+		"LineNumberTable":                      parseLineNumberTable,
+		"LocalVariableTable":                   parseLocalVariableTable,
+		"LocalVariableTypeTable":               parseLocalVariableTypeTable,
+		"MethodParameters":                     parseMethodParameters,
 		"RuntimeVisibleAnnotations":            empty(RuntimeVisibleAnnotations{}),            // TODO
 		"RuntimeInvisibleAnnotations":          empty(RuntimeInvisibleAnnotations{}),          // TODO
 		"RuntimeVisibleParameterAnnotations":   empty(RuntimeVisibleParameterAnnotations{}),   // TODO
 		"RuntimeInvisibleParameterAnnotations": empty(RuntimeInvisibleParameterAnnotations{}), // TODO
-		"SourceFile":                           empty(SourceFile{}),                           // TODO
-		"SourceDebugExtension":                 empty(SourceDebugExtension{}),                 // TODO
+		"SourceFile":                           fixed[SourceFile],
+		"SourceDebugExtension":                 parseSourceDebugExtension,
 		"Signature": func(reader *binaryReader, cp ConstantPool) Attribute {
 			return Signature(readConstant[Utf8](reader, cp))
 		},
 		"StackMapTable":       empty(StackMapTable{}), // TODO
 		"Synthetic":           empty(Synthetic{}),
-		"EnclosingMethod":     empty(EnclosingMethod{}),     // TODO
-		"BootstrapMethods":    empty(BootstrapMethods{}),    // TODO
-		"Module":              empty(ModuleInfo{}),          // TODO
-		"ModulePackages":      empty(ModulePackages{}),      // TODO
-		"NestHost":            empty(NestHost{}),            // TODO
-		"NestMembers":         empty(NestMembers{}),         // TODO
-		"PermittedSubclasses": empty(PermittedSubclasses{}), // TODO
-		"Record":              empty(Record{}),              // TODO
+		"EnclosingMethod":     fixed[EnclosingMethod],
+		"BootstrapMethods":    parseBootstrapMethods,
+		"Module":              empty(ModuleInfo{}), // TODO
+		"ModulePackages":      parseModulePackages,
+		"NestHost":            fixed[NestHost],
+		"NestMembers":         parseNestMembers,
+		"PermittedSubclasses": parsePermittedSubclasses,
+		"Record":              empty(Record{}), // TODO
 	}
 }
 
@@ -317,6 +317,130 @@ func parseAttributes(attributes []AttributeInfo, cp ConstantPool) ([]Attribute, 
 	}
 
 	return attr, nil
+}
+
+func fixed[T Attribute](reader *binaryReader, _ ConstantPool) Attribute {
+	return readEntry[T](reader)
+}
+
+func parseExceptions(reader *binaryReader, _ ConstantPool) Attribute {
+	table := readIndexes(reader)
+
+	return Exceptions{
+		NumberOfExceptions:  uint16(len(table)),
+		ExceptionIndexTable: table,
+	}
+}
+
+func parseInnerClasses(reader *binaryReader, _ ConstantPool) Attribute {
+	classes := readTable(reader, readEntry[InnerClassInfo])
+
+	return InnerClasses{
+		NumberOfClasses: uint16(len(classes)),
+		InnerClassInfo:  classes,
+	}
+}
+
+func parseLineNumberTable(reader *binaryReader, _ ConstantPool) Attribute {
+	table := readTable(reader, readEntry[LineNumberTableEntry])
+
+	return LineNumberTable{
+		LineNumberTableLength: uint16(len(table)),
+		LineNumberTable:       table,
+	}
+}
+
+func parseLocalVariableTable(reader *binaryReader, _ ConstantPool) Attribute {
+	table := readTable(reader, readEntry[LocalVariableEntry])
+
+	return LocalVariableTable{
+		LocalVariableTableLength: uint16(len(table)),
+		LocalVariableTable:       table,
+	}
+}
+
+func parseLocalVariableTypeTable(
+	reader *binaryReader,
+	_ ConstantPool,
+) Attribute {
+	table := readTable(reader, readEntry[LocalVariableTypeEntry])
+
+	return LocalVariableTypeTable{
+		LocalVariableTypeTableLength: uint16(len(table)),
+		LocalVariableTypeTable:       table,
+	}
+}
+
+func parseMethodParameters(reader *binaryReader, _ ConstantPool) Attribute {
+	var count uint8
+	reader.read(&count)
+
+	var parameters []MethodParameter
+	for i := 0; i < int(count) && reader.err == nil; i++ {
+		parameters = append(parameters, readEntry[MethodParameter](reader))
+	}
+
+	return MethodParameters{
+		MethodParametersCount: uint16(len(parameters)),
+		MethodParameters:      parameters,
+	}
+}
+
+func parseSourceDebugExtension(
+	reader *binaryReader,
+	_ ConstantPool,
+) Attribute {
+	extension := SourceDebugExtension{
+		DebugExtension: make([]byte, reader.Len()),
+	}
+	reader.read(extension.DebugExtension)
+
+	return extension
+}
+
+func parseBootstrapMethods(reader *binaryReader, _ ConstantPool) Attribute {
+	methods := readTable(reader, readBootstrapMethod)
+
+	return BootstrapMethods{
+		NumBootstrapMethods: uint16(len(methods)),
+		BootstrapMethods:    methods,
+	}
+}
+
+func readBootstrapMethod(reader *binaryReader) BootstrapMethod {
+	var method BootstrapMethod
+	reader.read(&method.MethodRefIndex)
+	method.Arguments = readIndexes(reader)
+	method.ArgumentsCount = uint16(len(method.Arguments))
+
+	return method
+}
+
+func parseModulePackages(reader *binaryReader, _ ConstantPool) Attribute {
+	packages := readIndexes(reader)
+
+	return ModulePackages{
+		NumberOfPackages: uint16(len(packages)),
+		PackageIndex:     packages,
+	}
+}
+
+func parseNestMembers(reader *binaryReader, _ ConstantPool) Attribute {
+	members := readIndexes(reader)
+
+	return NestMembers{
+		NumberOfMembers: uint16(len(members)),
+		ClassIndex:      members,
+	}
+}
+
+func parsePermittedSubclasses(reader *binaryReader, _ ConstantPool) Attribute {
+	subclasses := readIndexes(reader)
+
+	return PermittedSubclasses{
+		NumberOfSubclasses: uint16(len(subclasses)),
+		SubclassIndex:      subclasses,
+	}
 }
 
 func parseCode(reader *binaryReader, cp ConstantPool) Code {
@@ -438,4 +562,27 @@ func readConstant[T any](reader *binaryReader, cp ConstantPool) T {
 		reader.fail(err)
 	}
 	return value
+}
+
+func readEntry[T any](reader *binaryReader) T {
+	var entry T
+	reader.read(&entry)
+
+	return entry
+}
+
+func readIndexes(reader *binaryReader) []uint16 {
+	return readTable(reader, readEntry[uint16])
+}
+
+func readTable[T any](reader *binaryReader, read func(*binaryReader) T) []T {
+	var count uint16
+	reader.read(&count)
+
+	var table []T
+	for i := 0; i < int(count) && reader.err == nil; i++ {
+		table = append(table, read(reader))
+	}
+
+	return table
 }

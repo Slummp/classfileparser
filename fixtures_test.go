@@ -80,6 +80,38 @@ func hasAttribute[T any](attrs []Attribute) bool {
 	return false
 }
 
+func attributeOf[T any](t *testing.T, attrs []Attribute) T {
+	t.Helper()
+	for _, attr := range attrs {
+		if value, ok := attr.(T); ok {
+			return value
+		}
+	}
+
+	var zero T
+	t.Fatalf("missing %T attribute", zero)
+	return zero
+}
+
+func constantPoolOf(t *testing.T, cf *ClassFile) ConstantPool {
+	t.Helper()
+	cp, err := cf.GetConstantPool()
+	if err != nil {
+		t.Fatalf("GetConstantPool failed: %v", err)
+	}
+
+	return cp
+}
+
+func constants(cp ConstantPool, indexes []uint16) []interface{} {
+	var values []interface{}
+	for _, index := range indexes {
+		values = append(values, cp[index])
+	}
+
+	return values
+}
+
 func signatureOf(attrs []Attribute) Signature {
 	for _, attr := range attrs {
 		if s, ok := attr.(Signature); ok {
@@ -119,7 +151,8 @@ func TestFixturesParse(t *testing.T) {
 }
 
 func TestFixtureMembers(t *testing.T) {
-	cs := fixture(t, "testcases/Members")
+	cf, cs := openFixture(t, "testcases/Members")
+	cp := constantPoolOf(t, cf)
 
 	if cs.Version.MajorVersion != 61 || cs.ThisClass != "testcases/Members" || cs.SuperClass != "java/lang/Object" || len(cs.Interfaces) != 0 {
 		t.Fatalf("unexpected header: %+v", cs)
@@ -127,13 +160,15 @@ func TestFixtureMembers(t *testing.T) {
 	if want := []string{"ACC_PUBLIC", "ACC_SUPER"}; !reflect.DeepEqual(cs.Access, want) {
 		t.Fatalf("got class flags %v, want %v", cs.Access, want)
 	}
-	if !hasAttribute[SourceFile](cs.Attributes) {
-		t.Fatalf("missing SourceFile attribute")
+	source := attributeOf[SourceFile](t, cs.Attributes)
+	if got := cp[source.SourcefileIndex]; got != Utf8("Members.java") {
+		t.Fatalf("got source file %#v, want Members.java", got)
 	}
 }
 
 func TestFixtureMembersFields(t *testing.T) {
-	cs := fixture(t, "testcases/Members")
+	cf, cs := openFixture(t, "testcases/Members")
+	cp := constantPoolOf(t, cf)
 
 	fields := map[string]struct {
 		access []string
@@ -150,13 +185,16 @@ func TestFixtureMembersFields(t *testing.T) {
 			t.Errorf("field %s: got %v %s, want %v %s", name, f.Access, f.Type, want.access, want.typ)
 		}
 	}
-	if !hasAttribute[ConstantValue](findField(t, cs, "ANSWER").Attributes) {
-		t.Errorf("missing ConstantValue attribute on ANSWER")
+	answer := findField(t, cs, "ANSWER").Attributes
+	value := attributeOf[ConstantValue](t, answer)
+	if got := cp[value.ConstantValueIndex]; got != int32(42) {
+		t.Errorf("got ANSWER value %#v, want 42", got)
 	}
 }
 
 func TestFixtureMembersMethods(t *testing.T) {
-	cs := fixture(t, "testcases/Members")
+	cf, cs := openFixture(t, "testcases/Members")
+	cp := constantPoolOf(t, cf)
 
 	methods := map[string]struct {
 		access     []string
@@ -176,8 +214,17 @@ func TestFixtureMembersMethods(t *testing.T) {
 			t.Errorf("method %s: got %v %v %s, want %v %v %s", name, m.Access, m.ParamsTypes, m.ReturnType, want.access, want.params, want.returnType)
 		}
 	}
-	if !hasAttribute[MethodParameters](findMethod(t, cs, "greet").Attributes) {
-		t.Errorf("missing MethodParameters attribute on greet")
+	greet := findMethod(t, cs, "greet")
+	parameters := attributeOf[MethodParameters](t, greet.Attributes)
+	if parameters.MethodParametersCount != 1 ||
+		cp[parameters.MethodParameters[0].NameIndex] != Utf8("prefix") {
+		t.Errorf("got greet parameters %+v, want prefix", parameters)
+	}
+
+	lines := attributeOf[LineNumberTable](t, codeOf(t, greet).Attributes)
+	want := []LineNumberTableEntry{{StartPc: 0, LineNumber: 14}}
+	if !reflect.DeepEqual(lines.LineNumberTable, want) {
+		t.Errorf("got greet lines %+v, want %+v", lines.LineNumberTable, want)
 	}
 	if hasAttribute[Code](findMethod(t, cs, "nativeCall").Attributes) {
 		t.Errorf("native method must not have a Code attribute")
@@ -324,6 +371,22 @@ func TestFixtureInvocations(t *testing.T) {
 	}
 }
 
+func TestFixtureBootstrapMethods(t *testing.T) {
+	cf, cs := openFixture(t, "testcases/Invocations")
+	cp := constantPoolOf(t, cf)
+
+	methods := attributeOf[BootstrapMethods](t, cs.Attributes).BootstrapMethods
+	if len(methods) == 0 {
+		t.Fatalf("got no bootstrap method")
+	}
+	handle, ok := cp[methods[0].MethodRefIndex].(MethodHandle)
+	if !ok || handle.Name != "metafactory" ||
+		methods[0].ArgumentsCount != 3 ||
+		cp[methods[0].Arguments[0]] != MethodType("()Ljava/lang/Object;") {
+		t.Errorf("got bootstrap method %+v, handle %#v", methods[0], handle)
+	}
+}
+
 func TestFixtureSwitches(t *testing.T) {
 	cs := fixture(t, "testcases/Switches")
 
@@ -429,13 +492,16 @@ func TestFixtureWideLocals(t *testing.T) {
 
 func TestFixtureExceptions(t *testing.T) {
 	cf, cs := openFixture(t, "testcases/Exceptions")
-	cp, err := cf.GetConstantPool()
-	if err != nil {
-		t.Fatalf("GetConstantPool failed: %v", err)
-	}
+	cp := constantPoolOf(t, cf)
 
-	if !hasAttribute[Exceptions](findMethod(t, cs, "declares").Attributes) {
-		t.Errorf("missing Exceptions attribute on declares")
+	declares := findMethod(t, cs, "declares").Attributes
+	thrown := attributeOf[Exceptions](t, declares).ExceptionIndexTable
+	wantThrown := []interface{}{
+		Class("java/io/IOException"),
+		Class("java/lang/InterruptedException"),
+	}
+	if got := constants(cp, thrown); !reflect.DeepEqual(got, wantThrown) {
+		t.Errorf("got thrown exceptions %v, want %v", got, wantThrown)
 	}
 
 	table := codeOf(t, findMethod(t, cs, "catches")).ExceptionTable
@@ -478,7 +544,8 @@ func TestFixtureAnnotations(t *testing.T) {
 }
 
 func TestFixtureGenerics(t *testing.T) {
-	cs := fixture(t, "testcases/Generics")
+	cf, cs := openFixture(t, "testcases/Generics")
+	cp := constantPoolOf(t, cf)
 
 	cases := map[string]struct {
 		got  Signature
@@ -494,20 +561,42 @@ func TestFixtureGenerics(t *testing.T) {
 		}
 	}
 
-	if !hasAttribute[LocalVariableTypeTable](codeOf(t, findMethod(t, cs, "process")).Attributes) {
-		t.Errorf("missing LocalVariableTypeTable attribute in process")
+	code := codeOf(t, findMethod(t, cs, "process"))
+	types := attributeOf[LocalVariableTypeTable](t, code.Attributes)
+	input := types.LocalVariableTypeTable[1]
+	if cp[input.NameIndex] != Utf8("input") ||
+		cp[input.SignatureIndex] != Utf8("Ljava/util/List<TU;>;") ||
+		input.Index != 1 {
+		t.Errorf("got local variable type %+v, want input", input)
 	}
 }
 
 func TestFixtureNestedClasses(t *testing.T) {
-	outer := fixture(t, "testcases/NestedClasses")
-	if !hasAttribute[InnerClasses](outer.Attributes) || !hasAttribute[NestMembers](outer.Attributes) {
-		t.Errorf("outer class: missing InnerClasses or NestMembers attribute")
+	cf, outer := openFixture(t, "testcases/NestedClasses")
+	cp := constantPoolOf(t, cf)
+	if !hasAttribute[InnerClasses](outer.Attributes) {
+		t.Errorf("outer class: missing InnerClasses attribute")
+	}
+	members := attributeOf[NestMembers](t, outer.Attributes).ClassIndex
+	wantMembers := []interface{}{
+		Class("testcases/NestedClasses$Nested"),
+		Class("testcases/NestedClasses$Inner"),
+		Class("testcases/NestedClasses$1"),
+		Class("testcases/NestedClasses$1Local"),
+	}
+	if got := constants(cp, members); !reflect.DeepEqual(got, wantMembers) {
+		t.Errorf("got nest members %v, want %v", got, wantMembers)
 	}
 
-	inner := fixture(t, "testcases/NestedClasses$Inner")
-	if inner.ThisClass != "testcases/NestedClasses$Inner" || !hasAttribute[NestHost](inner.Attributes) {
-		t.Errorf("inner class: got %s, NestHost %v", inner.ThisClass, hasAttribute[NestHost](inner.Attributes))
+	cf, inner := openFixture(t, "testcases/NestedClasses$Inner")
+	cp = constantPoolOf(t, cf)
+	host := attributeOf[NestHost](t, inner.Attributes)
+	if inner.ThisClass != "testcases/NestedClasses$Inner" ||
+		cp[host.HostClassIndex] != Class("testcases/NestedClasses") {
+		t.Errorf("inner class: got %s, NestHost %#v",
+			inner.ThisClass,
+			cp[host.HostClassIndex],
+		)
 	}
 	if f := findField(t, inner, "this$0"); !reflect.DeepEqual(f.Access, []string{"ACC_FINAL", "ACC_SYNTHETIC"}) || f.Type != "Ltestcases/NestedClasses;" {
 		t.Errorf("this$0: got %v %s", f.Access, f.Type)
@@ -520,9 +609,22 @@ func TestFixtureNestedClasses(t *testing.T) {
 		t.Errorf("nested class: got %s", nested.ThisClass)
 	}
 
-	for _, name := range []string{"testcases/NestedClasses$1Local", "testcases/NestedClasses$1"} {
-		if cs := fixture(t, name); !hasAttribute[EnclosingMethod](cs.Attributes) {
-			t.Errorf("%s: missing EnclosingMethod attribute", name)
+	enclosing := map[string]string{
+		"testcases/NestedClasses$1Local": "local",
+		"testcases/NestedClasses$1":      "anonymous",
+	}
+	for name, method := range enclosing {
+		cf, cs := openFixture(t, name)
+		cp := constantPoolOf(t, cf)
+		attr := attributeOf[EnclosingMethod](t, cs.Attributes)
+		want := NameAndType{Name: method, Type: "()Ljava/lang/Runnable;"}
+		if cp[attr.ClassIndex] != Class("testcases/NestedClasses") ||
+			cp[attr.MethodIndex] != want {
+			t.Errorf("%s: got enclosing method %#v %#v",
+				name,
+				cp[attr.ClassIndex],
+				cp[attr.MethodIndex],
+			)
 		}
 	}
 }
@@ -553,8 +655,16 @@ func TestFixtureEnum(t *testing.T) {
 }
 
 func TestFixtureSealed(t *testing.T) {
-	if cs := fixture(t, "testcases/SealedType"); !hasAttribute[PermittedSubclasses](cs.Attributes) {
-		t.Errorf("missing PermittedSubclasses attribute")
+	cf, cs := openFixture(t, "testcases/SealedType")
+	cp := constantPoolOf(t, cf)
+	permitted := attributeOf[PermittedSubclasses](t, cs.Attributes)
+	wantPermitted := []interface{}{
+		Class("testcases/SealedType$First"),
+		Class("testcases/SealedType$Second"),
+	}
+	got := constants(cp, permitted.SubclassIndex)
+	if !reflect.DeepEqual(got, wantPermitted) {
+		t.Errorf("got permitted subclasses %v, want %v", got, wantPermitted)
 	}
 
 	children := map[string][]string{

@@ -14,7 +14,7 @@
 - Parse `.class` files directly from any `io.Reader` with `Open`
 - Navigate the raw `ClassFile` data structure or work with the friendly `ClassStruct` snapshot
 - Resolve constant pool entries into typed Go values (`Utf8`, `Class`, `Methodref`, and more)
-- Recognize every standard JVM attribute, and fully decode `Code` (instructions, exception table) and `Signature`
+- Recognize every standard JVM attribute, and decode most of them (see [Attribute decoding](#attribute-decoding))
 - Represent bytecode instructions with dedicated Go types so you can pattern-match opcodes safely
 
 ## Installation
@@ -106,10 +106,10 @@ This snapshot is perfect for rendering class summaries, generating documentation
 
 | Status | Attributes |
 |---|---|
-| Fully decoded | `Code` (instructions, exception table, nested attributes), `Signature`, `Deprecated`, `Synthetic` |
-| Recognized, content not decoded yet | `ConstantValue`, `Exceptions`, `InnerClasses`, `EnclosingMethod`, `LineNumberTable`, `LocalVariableTable`, `LocalVariableTypeTable`, `MethodParameters`, `RuntimeVisibleAnnotations`, `RuntimeInvisibleAnnotations`, `RuntimeVisibleParameterAnnotations`, `RuntimeInvisibleParameterAnnotations`, `SourceFile`, `SourceDebugExtension`, `StackMapTable`, `BootstrapMethods`, `Module`, `ModulePackages`, `NestHost`, `NestMembers`, `PermittedSubclasses`, `Record` |
+| Fully decoded | `Code` (instructions, exception table, nested attributes), `Signature`, `Deprecated`, `Synthetic`, `ConstantValue`, `Exceptions`, `InnerClasses`, `EnclosingMethod`, `LineNumberTable`, `LocalVariableTable`, `LocalVariableTypeTable`, `MethodParameters`, `SourceFile`, `SourceDebugExtension`, `BootstrapMethods`, `ModulePackages`, `NestHost`, `NestMembers`, `PermittedSubclasses` |
+| Recognized, content not decoded yet | `RuntimeVisibleAnnotations`, `RuntimeInvisibleAnnotations`, `RuntimeVisibleParameterAnnotations`, `RuntimeInvisibleParameterAnnotations`, `StackMapTable`, `Module`, `Record` |
 
-Recognized attributes are returned as empty structs for now. Unknown attributes are ignored.
+Decoded attributes keep the constant pool indexes of the class file, as defined by the JVM specification: look them up in the map returned by `GetConstantPool`. Recognized attributes are returned as empty structs for now. Unknown attributes are ignored.
 
 ## Bytecode representation
 
