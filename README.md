@@ -179,6 +179,20 @@ The test suite runs on every push against Go 1.22 and the latest stable release,
   CLASSFILEPARSER_CORPUS=/tmp/jdk go test -run TestCorpus -v .
   ```
 
+## Roadmap to 1.0.0
+
+The class file format is fully decoded. Version 1.0.0 will freeze the public API, so these improvements are planned before it, while breaking changes are still possible:
+
+- **Typed values**: replace the `interface{}` used for attributes, instructions and constant pool entries with closed interfaces, or at least `any`.
+- **Redundant counts**: drop the count fields that duplicate the length of the slice next to them (`NumberOfExceptions`, `LineNumberTableLength`, `NumAnnotations`…).
+- **Consistency**:
+  - `Signature` is resolved to a string while the other attributes keep constant pool indexes;
+  - `ModuleInfo` has no count fields while the other attributes do;
+  - `MethodHandle.Kind` is a string while access flags are `[]string`.
+- **Naming**: rename `GetConstantPool` and `GetClassFile`, as Go avoids the `Get` prefix.
+- **Non-standard attributes**: decide whether attributes outside the JVM specification (Kotlin, Scala, compiler options) are returned raw, with their name and bytes, instead of being ignored.
+- **Real-world use**: run the library in a real project on top of the new attributes before freezing the API.
+
 ## License
 
 Released under the [MIT License](LICENSE).
