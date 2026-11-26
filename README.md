@@ -85,7 +85,8 @@ func main() {
 - `Utf8` and primitive literals resolve to `string`, `int32`, `int64`, `float32`, or `float64`
 - `Class`, `Module`, and `Package` resolve to their internal names as `string`
 - Member references (`Fieldref`, `Methodref`, `InterfaceMethodref`) expand into structs with `Class`, `Name`, and `Type`
-- `MethodHandle` entries are fully resolved (kind, target member and whether it is an interface method); `Dynamic` and `InvokeDynamic` entries are recognized but not decoded yet
+- `MethodHandle` entries are fully resolved (kind, target member and whether it is an interface method)
+- `Dynamic` and `InvokeDynamic` entries resolve to their name and type, and keep the index of their bootstrap method in the `BootstrapMethods` attribute
 
 The map is indexed by the original JVM slot number, so `cp[7]` corresponds to entry `#7` in the class file.
 
@@ -176,10 +177,6 @@ The test suite runs on every push against Go 1.22 and the latest stable release,
   jimage extract --dir /tmp/jdk "$JAVA_HOME/lib/modules"
   CLASSFILEPARSER_CORPUS=/tmp/jdk go test -run TestCorpus -v .
   ```
-
-## Roadmap and known limitations
-
-- Decode `CONSTANT_Dynamic` and `CONSTANT_InvokeDynamic` entries, which are returned empty for now.
 
 ## License
 

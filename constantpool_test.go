@@ -39,8 +39,8 @@ func TestGetConstantPool(t *testing.T) {
 		cpMethodHandle(1, 6),       // 16
 		cpMethodHandle(6, 8),       // 17
 		cpMethodType(4),            // 18
-		cpDynamic(0, 5),            // 19
-		cpInvokeDynamic(0, 5),      // 20
+		cpDynamic(1, 5),            // 19
+		cpInvokeDynamic(2, 5),      // 20
 		cpModule(1),                // 21
 		cpPackage(3),               // 22
 		cpMethodHandle(5, 24),      // 23
@@ -70,8 +70,8 @@ func TestGetConstantPool(t *testing.T) {
 		16: MethodHandle{Kind: "getField", Class: "Foo", Name: "bar", Type: "I"},
 		17: MethodHandle{Kind: "invokeStatic", Class: "Foo", Name: "bar", Type: "I", IsInterface: true},
 		18: MethodType("I"),
-		19: Dynamic{},
-		20: InvokeDynamic{},
+		19: Dynamic{Name: "bar", Type: "I", BootstrapIndex: 1},
+		20: InvokeDynamic{BootstrapIndex: 2, Name: "bar", Type: "I"},
 		21: Module("Foo"),
 		22: Package("bar"),
 		23: MethodHandle{Kind: "invokeVirtual", Class: "Foo", Name: "bar", Type: "I"},
@@ -182,6 +182,16 @@ func TestGetConstantPoolMalformed(t *testing.T) {
 		"MethodType to invalid index": {
 			[][]byte{cpMethodType(9)},
 			"failed to read constant pool entry 1: malformed class file: invalid constant pool index: 9",
+		},
+		"Dynamic to non-NameAndType": {
+			[][]byte{cpUtf8("Foo"), cpDynamic(0, 1)},
+			"failed to read constant pool entry 2: " +
+				"malformed class file: invalid constant pool tag at index 1: 1",
+		},
+		"InvokeDynamic with invalid name": {
+			[][]byte{cpInvokeDynamic(0, 2), cpNameAndType(9, 9)},
+			"failed to read constant pool entry 1: " +
+				"malformed class file: invalid constant pool index: 9",
 		},
 		"Module to invalid index": {
 			[][]byte{cpModule(9)},

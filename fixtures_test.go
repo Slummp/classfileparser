@@ -338,7 +338,14 @@ func TestFixtureInvocations(t *testing.T) {
 			Invokespecial{Methodref: Methodref{Class: "testcases/Greeter", Name: "greet", Type: "()Ljava/lang/String;"}, IsInterface: true},
 			Areturn{},
 		},
-		"lambda": {Invokedynamic{}, Areturn{}},
+		"lambda": {
+			Invokedynamic{InvokeDynamic: InvokeDynamic{
+				BootstrapIndex: 0,
+				Name:           "get",
+				Type:           "()Ljava/util/function/Supplier;",
+			}},
+			Areturn{},
+		},
 	})
 	if !hasAttribute[BootstrapMethods](cs.Attributes) {
 		t.Errorf("missing BootstrapMethods attribute")

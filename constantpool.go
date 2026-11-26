@@ -61,14 +61,17 @@ type MethodHandle struct {
 	IsInterface bool // true if the target is an interface method (InterfaceMethodref)
 }
 
-// Dynamic represents a CONSTANT_Dynamic entry (bootstrap handling TODO)
+// Dynamic represents a CONSTANT_Dynamic entry. BootstrapIndex is the index of
+// its bootstrap method in the BootstrapMethods attribute of the class.
 type Dynamic struct {
 	Name           string
 	Type           string
 	BootstrapIndex uint16
 }
 
-// InvokeDynamic represents a CONSTANT_InvokeDynamic entry (bootstrap handling TODO)
+// InvokeDynamic represents a CONSTANT_InvokeDynamic entry. BootstrapIndex is
+// the index of its bootstrap method in the BootstrapMethods attribute of the
+// class.
 type InvokeDynamic struct {
 	BootstrapIndex uint16
 	Name           string
@@ -165,11 +168,23 @@ var constantResolvers = map[uint8]constantResolver{
 		descriptor, err := getString(info, cp)
 		return MethodType(descriptor), err
 	},
-	17: func([]byte, []CpInfo) (interface{}, error) {
-		return Dynamic{}, nil // TODO
+	17: func(info []byte, cp []CpInfo) (interface{}, error) {
+		bootstrap, nt, err := getBootstrapNameType(info, cp)
+
+		return Dynamic{
+			Name:           nt.Name,
+			Type:           nt.Type,
+			BootstrapIndex: bootstrap,
+		}, err
 	},
-	18: func([]byte, []CpInfo) (interface{}, error) {
-		return InvokeDynamic{}, nil // TODO
+	18: func(info []byte, cp []CpInfo) (interface{}, error) {
+		bootstrap, nt, err := getBootstrapNameType(info, cp)
+
+		return InvokeDynamic{
+			BootstrapIndex: bootstrap,
+			Name:           nt.Name,
+			Type:           nt.Type,
+		}, err
 	},
 	19: func(info []byte, cp []CpInfo) (interface{}, error) {
 		name, err := getString(info, cp)
@@ -213,6 +228,20 @@ func getNameType(i []byte, cp []CpInfo) (NameAndType, error) {
 	}
 	typ, err := getString(i[2:4], cp)
 	return NameAndType{Name: name, Type: typ}, err
+}
+
+func getBootstrapNameType(
+	i []byte,
+	cp []CpInfo,
+) (uint16, NameAndType, error) {
+	nameAndType, err := getEntry(i[2:4], cp, 12)
+	if err != nil {
+		return 0, NameAndType{}, err
+	}
+
+	nt, err := getNameType(nameAndType.Info, cp)
+
+	return binary.BigEndian.Uint16(i[0:2]), nt, err
 }
 
 func getClassNameType(i []byte, cp []CpInfo) (ref struct {
