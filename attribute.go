@@ -87,6 +87,12 @@ type RuntimeInvisibleParameterAnnotations struct {
 	ParameterAnnotations []ParameterAnnotation
 }
 
+// AnnotationDefault holds the default value of an annotation interface
+// element.
+type AnnotationDefault struct {
+	DefaultValue ElementValue
+}
+
 // SourceFile holds the source file name.
 type SourceFile struct {
 	SourcefileIndex uint16
@@ -339,6 +345,7 @@ func init() {
 		"RuntimeInvisibleAnnotations":          parseInvisibleAnnotations,
 		"RuntimeVisibleParameterAnnotations":   parseVisibleParamAnnotations,
 		"RuntimeInvisibleParameterAnnotations": parseInvisibleParamAnnotations,
+		"AnnotationDefault":                    parseAnnotationDefault,
 		"SourceFile":                           fixed[SourceFile],
 		"SourceDebugExtension":                 parseSourceDebugExtension,
 		"Signature": func(reader *binaryReader, cp ConstantPool) Attribute {
@@ -492,6 +499,10 @@ func parseInvisibleParamAnnotations(
 		NumParameters:        uint16(len(parameters)),
 		ParameterAnnotations: parameters,
 	}
+}
+
+func parseAnnotationDefault(reader *binaryReader, _ ConstantPool) Attribute {
+	return AnnotationDefault{DefaultValue: readElementValue(reader)}
 }
 
 func readParameterAnnotations(reader *binaryReader) []ParameterAnnotation {

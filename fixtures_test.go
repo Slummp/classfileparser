@@ -586,6 +586,20 @@ func TestFixtureAnnotationValues(t *testing.T) {
 	}
 }
 
+func TestFixtureAnnotationDefault(t *testing.T) {
+	cf, cs := openFixture(t, "testcases/Values")
+	cp := constantPoolOf(t, cf)
+
+	text := findMethod(t, cs, "text").Attributes
+	value := attributeOf[AnnotationDefault](t, text).DefaultValue
+	if value.Tag != 's' || cp[value.Value] != Utf8("none") {
+		t.Errorf("got default value %+v, want \"none\"", value)
+	}
+	if hasAttribute[AnnotationDefault](findMethod(t, cs, "number").Attributes) {
+		t.Errorf("number must not have a default value")
+	}
+}
+
 func resolveElementValue(cp ConstantPool, value ElementValue) interface{} {
 	switch value.Tag {
 	case 'e':

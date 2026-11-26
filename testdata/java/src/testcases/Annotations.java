@@ -15,7 +15,7 @@ import java.lang.annotation.RetentionPolicy;
 @interface Values {
     int number();
 
-    String text();
+    String text() default "none";
 
     RetentionPolicy policy();
 

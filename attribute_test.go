@@ -218,6 +218,16 @@ func TestParseAttributesDecoded(t *testing.T) {
 				}},
 			},
 		},
+		"AnnotationDefault": {
+			cat(u1('['), u2(1), u1('I'), u2(7)),
+			AnnotationDefault{DefaultValue: ElementValue{
+				Tag: '[',
+				ArrayValue: ArrayValue{
+					NumValues: 1,
+					Values:    []ElementValue{{Tag: 'I', Value: 7}},
+				},
+			}},
+		},
 		"SourceFile": {
 			u2(3),
 			SourceFile{SourcefileIndex: 3},
@@ -390,6 +400,7 @@ func TestParseAttributesTruncated(t *testing.T) {
 			u1(2), u2(1), u2(3), u2(1), u2(2), u1('@'), u2(3),
 		),
 		"RuntimeInvisibleParameterAnnotations": cat(u1(2), u2(0)),
+		"AnnotationDefault":                    u1('s'),
 		"SourceFile":                           nil,
 		"StackMapTable": cat(
 			u2(1), u1(255), u2(0), u2(1), u1(7),
