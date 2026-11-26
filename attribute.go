@@ -87,6 +87,18 @@ type RuntimeInvisibleParameterAnnotations struct {
 	ParameterAnnotations []ParameterAnnotation
 }
 
+// RuntimeVisibleTypeAnnotations contains runtime-visible type annotations.
+type RuntimeVisibleTypeAnnotations struct {
+	NumAnnotations uint16
+	Annotations    []TypeAnnotation
+}
+
+// RuntimeInvisibleTypeAnnotations contains runtime-invisible type annotations.
+type RuntimeInvisibleTypeAnnotations struct {
+	NumAnnotations uint16
+	Annotations    []TypeAnnotation
+}
+
 // AnnotationDefault holds the default value of an annotation interface
 // element.
 type AnnotationDefault struct {
@@ -248,6 +260,63 @@ type ElementValue struct {
 	ArrayValue      ArrayValue
 }
 
+// TypeAnnotation represents an annotation on a type: TargetType and
+// TargetInfo tell which type of the declaration or expression is annotated,
+// TargetPath which part of that type.
+type TypeAnnotation struct {
+	TargetType           uint8
+	TargetInfo           TargetInfo
+	TargetPath           TypePath
+	TypeIndex            uint16
+	NumElementValuePairs uint16
+	ElementValuePairs    []ElementValuePair
+}
+
+// TargetInfo holds the target of a type annotation. TargetType tells which
+// fields are set:
+//   - 0x00 and 0x01: TypeParameterIndex;
+//   - 0x10: SupertypeIndex;
+//   - 0x11 and 0x12: TypeParameterIndex and BoundIndex;
+//   - 0x13 to 0x15: none;
+//   - 0x16: FormalParameterIndex;
+//   - 0x17: ThrowsTypeIndex;
+//   - 0x40 and 0x41: TableLength and Table;
+//   - 0x42: ExceptionTableIndex;
+//   - 0x43 to 0x46: Offset;
+//   - 0x47 to 0x4B: Offset and TypeArgumentIndex.
+type TargetInfo struct {
+	TypeParameterIndex   uint8
+	SupertypeIndex       uint16
+	BoundIndex           uint8
+	FormalParameterIndex uint8
+	ThrowsTypeIndex      uint16
+	TableLength          uint16
+	Table                []LocalVarTargetEntry
+	ExceptionTableIndex  uint16
+	Offset               uint16
+	TypeArgumentIndex    uint8
+}
+
+// LocalVarTargetEntry gives the range of code where a local variable holds
+// an annotated type.
+type LocalVarTargetEntry struct {
+	StartPc uint16
+	Length  uint16
+	Index   uint16
+}
+
+// TypePath locates the annotated part of a type.
+type TypePath struct {
+	PathLength uint8
+	Path       []TypePathEntry
+}
+
+// TypePathEntry is a step of a TypePath.
+type TypePathEntry struct {
+	TypePathKind      uint8
+	TypeArgumentIndex uint8
+}
+
 // EnumConstValue references an enum constant used as an annotation value.
 type EnumConstValue struct {
 	TypeNameIndex  uint16
@@ -345,6 +414,8 @@ func init() {
 		"RuntimeInvisibleAnnotations":          parseInvisibleAnnotations,
 		"RuntimeVisibleParameterAnnotations":   parseVisibleParamAnnotations,
 		"RuntimeInvisibleParameterAnnotations": parseInvisibleParamAnnotations,
+		"RuntimeVisibleTypeAnnotations":        parseVisibleTypeAnnotations,
+		"RuntimeInvisibleTypeAnnotations":      parseInvisibleTypeAnnotations,
 		"AnnotationDefault":                    parseAnnotationDefault,
 		"SourceFile":                           fixed[SourceFile],
 		"SourceDebugExtension":                 parseSourceDebugExtension,
@@ -499,6 +570,93 @@ func parseInvisibleParamAnnotations(
 		NumParameters:        uint16(len(parameters)),
 		ParameterAnnotations: parameters,
 	}
+}
+
+func parseVisibleTypeAnnotations(
+	reader *binaryReader,
+	_ ConstantPool,
+) Attribute {
+	annotations := readTable(reader, readTypeAnnotation)
+
+	return RuntimeVisibleTypeAnnotations{
+		NumAnnotations: uint16(len(annotations)),
+		Annotations:    annotations,
+	}
+}
+
+func parseInvisibleTypeAnnotations(
+	reader *binaryReader,
+	_ ConstantPool,
+) Attribute {
+	annotations := readTable(reader, readTypeAnnotation)
+
+	return RuntimeInvisibleTypeAnnotations{
+		NumAnnotations: uint16(len(annotations)),
+		Annotations:    annotations,
+	}
+}
+
+func readTypeAnnotation(reader *binaryReader) TypeAnnotation {
+	var annotation TypeAnnotation
+	reader.read(&annotation.TargetType)
+	annotation.TargetInfo = readTargetInfo(reader, annotation.TargetType)
+	annotation.TargetPath = readTypePath(reader)
+
+	nested := readAnnotation(reader)
+	annotation.TypeIndex = nested.TypeIndex
+	annotation.NumElementValuePairs = nested.NumElementValuePairs
+	annotation.ElementValuePairs = nested.ElementValuePairs
+
+	return annotation
+}
+
+func readTargetInfo(reader *binaryReader, targetType uint8) TargetInfo {
+	var info TargetInfo
+
+	switch targetType {
+	case 0x00, 0x01:
+		reader.read(&info.TypeParameterIndex)
+	case 0x10:
+		reader.read(&info.SupertypeIndex)
+	case 0x11, 0x12:
+		reader.read(&info.TypeParameterIndex)
+		reader.read(&info.BoundIndex)
+	case 0x13, 0x14, 0x15:
+	case 0x16:
+		reader.read(&info.FormalParameterIndex)
+	case 0x17:
+		reader.read(&info.ThrowsTypeIndex)
+	case 0x40, 0x41:
+		info.Table = readTable(reader, readEntry[LocalVarTargetEntry])
+		info.TableLength = uint16(len(info.Table))
+	case 0x42:
+		reader.read(&info.ExceptionTableIndex)
+	case 0x43, 0x44, 0x45, 0x46:
+		reader.read(&info.Offset)
+	case 0x47, 0x48, 0x49, 0x4A, 0x4B:
+		reader.read(&info.Offset)
+		reader.read(&info.TypeArgumentIndex)
+	default:
+		reader.fail(fmt.Errorf(
+			"%w: unknown type annotation target type: 0x%02X",
+			ErrMalformed,
+			targetType,
+		))
+	}
+
+	return info
+}
+
+func readTypePath(reader *binaryReader) TypePath {
+	var length uint8
+	reader.read(&length)
+
+	var path []TypePathEntry
+	for i := 0; i < int(length) && reader.err == nil; i++ {
+		path = append(path, readEntry[TypePathEntry](reader))
+	}
+
+	return TypePath{PathLength: uint8(len(path)), Path: path}
 }
 
 func parseAnnotationDefault(reader *binaryReader, _ ConstantPool) Attribute {

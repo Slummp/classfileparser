@@ -15,6 +15,7 @@ func attributeConstantPool() ConstantPool {
 		5: Utf8("Unknown"),
 		6: Utf8("RuntimeVisibleAnnotations"),
 		7: Utf8("StackMapTable"),
+		8: Utf8("RuntimeVisibleTypeAnnotations"),
 	}
 }
 
@@ -103,6 +104,75 @@ func decodedAnnotation() Annotation {
 				},
 			}),
 			pair(ElementValue{Tag: '['}),
+		},
+	}
+}
+
+func typeAnnotationsInfo() []byte {
+	target := func(targetType uint8, info ...[]byte) []byte {
+		return cat(u1(targetType), cat(info...), u1(0), u2(3), u2(0))
+	}
+
+	return cat(
+		u2(12),
+		target(0x00, u1(1)),
+		target(0x10, u2(0xFFFF)),
+		target(0x11, u1(1), u1(2)),
+		target(0x13),
+		target(0x16, u1(3)),
+		target(0x17, u2(4)),
+		target(0x40, u2(1), u2(0), u2(5), u2(2)),
+		target(0x42, u2(1)),
+		target(0x43, u2(8)),
+		target(0x47, u2(9), u1(1)),
+		cat(u1(0x13), u1(2), u1(3), u1(0), u1(0), u1(1), u2(3), u2(0)),
+		cat(u1(0x13), u1(0), u2(3), u2(1), u2(2), u1('I'), u2(7)),
+	)
+}
+
+func decodedTypeAnnotations() []TypeAnnotation {
+	target := func(targetType uint8, info TargetInfo) TypeAnnotation {
+		return TypeAnnotation{
+			TargetType: targetType,
+			TargetInfo: info,
+			TypeIndex:  3,
+		}
+	}
+
+	return []TypeAnnotation{
+		target(0x00, TargetInfo{TypeParameterIndex: 1}),
+		target(0x10, TargetInfo{SupertypeIndex: 0xFFFF}),
+		target(0x11, TargetInfo{TypeParameterIndex: 1, BoundIndex: 2}),
+		target(0x13, TargetInfo{}),
+		target(0x16, TargetInfo{FormalParameterIndex: 3}),
+		target(0x17, TargetInfo{ThrowsTypeIndex: 4}),
+		target(0x40, TargetInfo{
+			TableLength: 1,
+			Table: []LocalVarTargetEntry{
+				{StartPc: 0, Length: 5, Index: 2},
+			},
+		}),
+		target(0x42, TargetInfo{ExceptionTableIndex: 1}),
+		target(0x43, TargetInfo{Offset: 8}),
+		target(0x47, TargetInfo{Offset: 9, TypeArgumentIndex: 1}),
+		{
+			TargetType: 0x13,
+			TargetPath: TypePath{
+				PathLength: 2,
+				Path: []TypePathEntry{
+					{TypePathKind: 3, TypeArgumentIndex: 0},
+					{TypePathKind: 0, TypeArgumentIndex: 1},
+				},
+			},
+			TypeIndex: 3,
+		},
+		{
+			TargetType:           0x13,
+			TypeIndex:            3,
+			NumElementValuePairs: 1,
+			ElementValuePairs: []ElementValuePair{
+				{ElementNameIndex: 2, Value: ElementValue{Tag: 'I', Value: 7}},
+			},
 		},
 	}
 }
@@ -216,6 +286,20 @@ func TestParseAttributesDecoded(t *testing.T) {
 					NumAnnotations: 1,
 					Annotations:    []Annotation{decodedAnnotation()},
 				}},
+			},
+		},
+		"RuntimeVisibleTypeAnnotations": {
+			typeAnnotationsInfo(),
+			RuntimeVisibleTypeAnnotations{
+				NumAnnotations: 12,
+				Annotations:    decodedTypeAnnotations(),
+			},
+		},
+		"RuntimeInvisibleTypeAnnotations": {
+			typeAnnotationsInfo(),
+			RuntimeInvisibleTypeAnnotations{
+				NumAnnotations: 12,
+				Annotations:    decodedTypeAnnotations(),
 			},
 		},
 		"AnnotationDefault": {
@@ -400,8 +484,14 @@ func TestParseAttributesTruncated(t *testing.T) {
 			u1(2), u2(1), u2(3), u2(1), u2(2), u1('@'), u2(3),
 		),
 		"RuntimeInvisibleParameterAnnotations": cat(u1(2), u2(0)),
-		"AnnotationDefault":                    u1('s'),
-		"SourceFile":                           nil,
+		"RuntimeVisibleTypeAnnotations": cat(
+			u2(1), u1(0x13), u1(1), u1(3),
+		),
+		"RuntimeInvisibleTypeAnnotations": cat(
+			u2(1), u1(0x40), u2(1), u2(0),
+		),
+		"AnnotationDefault": u1('s'),
+		"SourceFile":        nil,
 		"StackMapTable": cat(
 			u2(1), u1(255), u2(0), u2(1), u1(7),
 		),
@@ -483,6 +573,12 @@ func TestParseAttributesMalformed(t *testing.T) {
 			},
 			"failed to read attribute RuntimeVisibleAnnotations: " +
 				"malformed class file: unknown element value tag: 'X'",
+		},
+		"unknown type annotation target type": {
+			AttributeInfo{AttributeNameIndex: 8, Info: cat(u2(1), u1(0x02))},
+			"failed to read attribute RuntimeVisibleTypeAnnotations: " +
+				"malformed class file: " +
+				"unknown type annotation target type: 0x02",
 		},
 		"reserved stack map frame type": {
 			AttributeInfo{AttributeNameIndex: 7, Info: cat(u2(1), u1(128))},

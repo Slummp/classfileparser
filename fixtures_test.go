@@ -145,8 +145,8 @@ func TestFixturesParse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to walk %s – compile the fixtures with testdata/java/build.sh: %v", fixturesRoot, err)
 	}
-	if count < 29 {
-		t.Fatalf("found %d compiled fixtures, want at least 29", count)
+	if count < 32 {
+		t.Fatalf("found %d compiled fixtures, want at least 32", count)
 	}
 }
 
@@ -597,6 +597,89 @@ func TestFixtureAnnotationDefault(t *testing.T) {
 	}
 	if hasAttribute[AnnotationDefault](findMethod(t, cs, "number").Attributes) {
 		t.Errorf("number must not have a default value")
+	}
+}
+
+func TestFixtureTypeAnnotations(t *testing.T) {
+	cf, cs := openFixture(t, "testcases/TypeAnnotations")
+	cp := constantPoolOf(t, cf)
+
+	typed := func(targetType uint8, info TargetInfo) TypeAnnotation {
+		return TypeAnnotation{TargetType: targetType, TargetInfo: info}
+	}
+	convert := findMethod(t, cs, "convert")
+	cases := map[string]struct {
+		got  []TypeAnnotation
+		want []TypeAnnotation
+	}{
+		"class": {
+			attributeOf[RuntimeVisibleTypeAnnotations](
+				t,
+				cs.Attributes,
+			).Annotations,
+			[]TypeAnnotation{
+				typed(0x10, TargetInfo{}),
+				typed(0x00, TargetInfo{}),
+			},
+		},
+		"field": {
+			attributeOf[RuntimeVisibleTypeAnnotations](
+				t,
+				findField(t, cs, "names").Attributes,
+			).Annotations,
+			[]TypeAnnotation{{
+				TargetType: 0x13,
+				TargetPath: TypePath{
+					PathLength: 1,
+					Path:       []TypePathEntry{{TypePathKind: 3}},
+				},
+			}},
+		},
+		"method": {
+			attributeOf[RuntimeVisibleTypeAnnotations](
+				t,
+				convert.Attributes,
+			).Annotations,
+			[]TypeAnnotation{
+				typed(0x17, TargetInfo{}),
+				typed(0x16, TargetInfo{}),
+			},
+		},
+		"code": {
+			attributeOf[RuntimeVisibleTypeAnnotations](
+				t,
+				codeOf(t, convert).Attributes,
+			).Annotations,
+			[]TypeAnnotation{
+				typed(0x47, TargetInfo{Offset: 1}),
+				typed(0x40, TargetInfo{
+					TableLength: 1,
+					Table: []LocalVarTargetEntry{
+						{StartPc: 5, Length: 2, Index: 2},
+					},
+				}),
+			},
+		},
+	}
+	for target, c := range cases {
+		for i := range c.got {
+			if cp[c.got[i].TypeIndex] != Utf8("Ltestcases/Typed;") {
+				t.Errorf("%s: got type %#v", target, cp[c.got[i].TypeIndex])
+			}
+			c.got[i].TypeIndex = 0
+		}
+		if !reflect.DeepEqual(c.got, c.want) {
+			t.Errorf("%s: got %+v, want %+v", target, c.got, c.want)
+		}
+	}
+
+	hidden := attributeOf[RuntimeInvisibleTypeAnnotations](
+		t,
+		convert.Attributes,
+	).Annotations
+	if len(hidden) != 1 || hidden[0].TargetType != 0x14 ||
+		cp[hidden[0].TypeIndex] != Utf8("Ltestcases/Hidden;") {
+		t.Errorf("got invisible type annotations %+v", hidden)
 	}
 }
 
