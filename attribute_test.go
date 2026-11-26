@@ -44,7 +44,6 @@ func TestParseAttributesRecognized(t *testing.T) {
 		"Deprecated": Deprecated{},
 		"Signature":  Signature("TT;"),
 		"Synthetic":  Synthetic{},
-		"Record":     Record{},
 	}
 
 	for name, want := range cases {
@@ -317,6 +316,24 @@ func TestParseAttributesDecoded(t *testing.T) {
 				},
 			},
 		},
+		"Record": {
+			cat(
+				u2(2),
+				u2(2), u2(3), attributes([]testAttribute{{name: 2, info: u2(3)}}),
+				u2(5), u2(3), u2(0),
+			),
+			Record{
+				ComponentsCount: 2,
+				Components: []RecordComponent{
+					{
+						NameIndex:       2,
+						DescriptorIndex: 3,
+						Attributes:      []Attribute{Signature("TT;")},
+					},
+					{NameIndex: 5, DescriptorIndex: 3},
+				},
+			},
+		},
 		"ModulePackages": {
 			cat(u2(1), u2(6)),
 			ModulePackages{NumberOfPackages: 1, PackageIndex: []uint16{6}},
@@ -383,6 +400,7 @@ func TestParseAttributesTruncated(t *testing.T) {
 		),
 		"BootstrapMethods":    cat(u2(1), u2(7), u2(1)),
 		"ModulePackages":      u2(1),
+		"Record":              cat(u2(1), u2(2), u2(3), u2(1), u2(2)),
 		"NestHost":            nil,
 		"NestMembers":         cat(u2(2), u2(4)),
 		"PermittedSubclasses": u2(1),

@@ -156,8 +156,11 @@ type PermittedSubclasses struct {
 	SubclassIndex      []uint16
 }
 
-// Record describes the components of a record class (decoding TODO).
-type Record struct{}
+// Record describes the components of a record class.
+type Record struct {
+	ComponentsCount uint16
+	Components      []RecordComponent
+}
 
 // ExceptionTableEntry describes the additional entries needed for attributes.
 type ExceptionTableEntry struct {
@@ -307,6 +310,14 @@ type ModuleProvide struct {
 	WithIndex  []uint16
 }
 
+// RecordComponent describes a component of a record class and its
+// attributes.
+type RecordComponent struct {
+	NameIndex       uint16
+	DescriptorIndex uint16
+	Attributes      []Attribute
+}
+
 type attributeDecoder func(reader *binaryReader, cp ConstantPool) Attribute
 
 var attributeDecoders map[Utf8]attributeDecoder
@@ -342,7 +353,7 @@ func init() {
 		"NestHost":            fixed[NestHost],
 		"NestMembers":         parseNestMembers,
 		"PermittedSubclasses": parsePermittedSubclasses,
-		"Record":              empty(Record{}), // TODO
+		"Record":              parseRecord,
 	}
 }
 
@@ -698,6 +709,22 @@ func parsePermittedSubclasses(reader *binaryReader, _ ConstantPool) Attribute {
 	return PermittedSubclasses{
 		NumberOfSubclasses: uint16(len(subclasses)),
 		SubclassIndex:      subclasses,
+	}
+}
+
+func parseRecord(reader *binaryReader, cp ConstantPool) Attribute {
+	components := readTable(reader, func(reader *binaryReader) RecordComponent {
+		var component RecordComponent
+		reader.read(&component.NameIndex)
+		reader.read(&component.DescriptorIndex)
+		component.Attributes = readNestedAttributes(reader, cp)
+
+		return component
+	})
+
+	return Record{
+		ComponentsCount: uint16(len(components)),
+		Components:      components,
 	}
 }
 

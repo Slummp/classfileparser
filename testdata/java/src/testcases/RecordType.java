@@ -1,4 +1,6 @@
 package testcases;
 
-public record RecordType(int x, String y) {
+import java.util.List;
+
+public record RecordType(int x, String y, List<String> z) {
 }

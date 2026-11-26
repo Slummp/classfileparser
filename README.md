@@ -14,7 +14,7 @@
 - Parse `.class` files directly from any `io.Reader` with `Open`
 - Navigate the raw `ClassFile` data structure or work with the friendly `ClassStruct` snapshot
 - Resolve constant pool entries into typed Go values (`Utf8`, `Class`, `Methodref`, and more)
-- Recognize every standard JVM attribute, and decode most of them (see [Attribute decoding](#attribute-decoding))
+- Decode the JVM attributes into dedicated Go types (see [Attribute decoding](#attribute-decoding))
 - Represent bytecode instructions with dedicated Go types so you can pattern-match opcodes safely
 
 ## Installation
@@ -102,14 +102,9 @@ This snapshot is perfect for rendering class summaries, generating documentation
 
 ## Attribute decoding
 
-`GetClassFile` returns the attributes of the class, of its fields, of its methods and of their `Code` attributes. Every standard attribute is recognized and returned as its own Go type, but only some of them are decoded yet:
+`GetClassFile` returns the attributes of the class, of its fields, of its methods, of their `Code` attributes and of the record components. The following attributes are fully decoded, each into its own Go type: `Code` (instructions, exception table, nested attributes), `Signature`, `Deprecated`, `Synthetic`, `ConstantValue`, `Exceptions`, `InnerClasses`, `EnclosingMethod`, `LineNumberTable`, `LocalVariableTable`, `LocalVariableTypeTable`, `MethodParameters`, `SourceFile`, `SourceDebugExtension`, `BootstrapMethods`, `ModulePackages`, `NestHost`, `NestMembers`, `PermittedSubclasses`, `RuntimeVisibleAnnotations`, `RuntimeInvisibleAnnotations`, `RuntimeVisibleParameterAnnotations`, `RuntimeInvisibleParameterAnnotations`, `StackMapTable`, `Module`, `Record`.
 
-| Status | Attributes |
-|---|---|
-| Fully decoded | `Code` (instructions, exception table, nested attributes), `Signature`, `Deprecated`, `Synthetic`, `ConstantValue`, `Exceptions`, `InnerClasses`, `EnclosingMethod`, `LineNumberTable`, `LocalVariableTable`, `LocalVariableTypeTable`, `MethodParameters`, `SourceFile`, `SourceDebugExtension`, `BootstrapMethods`, `ModulePackages`, `NestHost`, `NestMembers`, `PermittedSubclasses`, `RuntimeVisibleAnnotations`, `RuntimeInvisibleAnnotations`, `RuntimeVisibleParameterAnnotations`, `RuntimeInvisibleParameterAnnotations`, `StackMapTable`, `Module` |
-| Recognized, content not decoded yet | `Record` |
-
-Decoded attributes keep the constant pool indexes of the class file, as defined by the JVM specification: look them up in the map returned by `GetConstantPool`. Recognized attributes are returned as empty structs for now. Unknown attributes are ignored.
+Decoded attributes keep the constant pool indexes of the class file, as defined by the JVM specification: look them up in the map returned by `GetConstantPool`. Unknown attributes are ignored.
 
 ## Bytecode representation
 
@@ -184,7 +179,6 @@ The test suite runs on every push against Go 1.22 and the latest stable release,
 
 ## Roadmap and known limitations
 
-- Decode the content of the attributes that are only recognized for now (see [Attribute decoding](#attribute-decoding)).
 - Decode `CONSTANT_Dynamic` and `CONSTANT_InvokeDynamic` entries, which are returned empty for now.
 
 ## License

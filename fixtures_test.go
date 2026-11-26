@@ -743,13 +743,32 @@ func TestFixtureSealed(t *testing.T) {
 }
 
 func TestFixtureRecord(t *testing.T) {
-	cs := fixture(t, "testcases/RecordType")
+	cf, cs := openFixture(t, "testcases/RecordType")
+	cp := constantPoolOf(t, cf)
 
 	if want := []string{"ACC_PUBLIC", "ACC_FINAL", "ACC_SUPER"}; !reflect.DeepEqual(cs.Access, want) || cs.SuperClass != "java/lang/Record" {
 		t.Fatalf("got %v extends %s", cs.Access, cs.SuperClass)
 	}
-	if !hasAttribute[Record](cs.Attributes) {
-		t.Errorf("missing Record attribute")
+
+	var components []interface{}
+	for _, c := range attributeOf[Record](t, cs.Attributes).Components {
+		components = append(components, []interface{}{
+			cp[c.NameIndex],
+			cp[c.DescriptorIndex],
+			signatureOf(c.Attributes),
+		})
+	}
+	wantComponents := []interface{}{
+		[]interface{}{Utf8("x"), Utf8("I"), Signature("")},
+		[]interface{}{Utf8("y"), Utf8("Ljava/lang/String;"), Signature("")},
+		[]interface{}{
+			Utf8("z"),
+			Utf8("Ljava/util/List;"),
+			Signature("Ljava/util/List<Ljava/lang/String;>;"),
+		},
+	}
+	if !reflect.DeepEqual(components, wantComponents) {
+		t.Errorf("got components %v, want %v", components, wantComponents)
 	}
 	for name, typ := range map[string]string{"x": "I", "y": "Ljava/lang/String;"} {
 		if f := findField(t, cs, name); !reflect.DeepEqual(f.Access, []string{"ACC_PRIVATE", "ACC_FINAL"}) || f.Type != typ {
