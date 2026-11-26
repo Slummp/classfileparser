@@ -432,6 +432,10 @@ func TestParseAttributesDecoded(t *testing.T) {
 			cat(u2(1), u2(6)),
 			ModulePackages{NumberOfPackages: 1, PackageIndex: []uint16{6}},
 		},
+		"ModuleMainClass": {
+			u2(4),
+			ModuleMainClass{MainClassIndex: 4},
+		},
 		"NestHost": {
 			u2(4),
 			NestHost{HostClassIndex: 4},
@@ -502,6 +506,7 @@ func TestParseAttributesTruncated(t *testing.T) {
 		"BootstrapMethods":    cat(u2(1), u2(7), u2(1)),
 		"ModulePackages":      u2(1),
 		"Record":              cat(u2(1), u2(2), u2(3), u2(1), u2(2)),
+		"ModuleMainClass":     u1(0),
 		"NestHost":            nil,
 		"NestMembers":         cat(u2(2), u2(4)),
 		"PermittedSubclasses": u2(1),

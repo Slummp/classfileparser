@@ -157,6 +157,11 @@ type ModulePackages struct {
 	PackageIndex     []uint16
 }
 
+// ModuleMainClass stores the main class of a module.
+type ModuleMainClass struct {
+	MainClassIndex uint16
+}
+
 // NestHost stores the host class.
 type NestHost struct {
 	HostClassIndex uint16
@@ -428,6 +433,7 @@ func init() {
 		"BootstrapMethods":    parseBootstrapMethods,
 		"Module":              parseModule,
 		"ModulePackages":      parseModulePackages,
+		"ModuleMainClass":     fixed[ModuleMainClass],
 		"NestHost":            fixed[NestHost],
 		"NestMembers":         parseNestMembers,
 		"PermittedSubclasses": parsePermittedSubclasses,
